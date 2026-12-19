@@ -501,6 +501,21 @@
   .nav svg,.bottom svg { width:19px; height:19px; }
   .item { align-items:center; }
   @media (max-width:720px){ .grid .card:first-child{grid-column:span 2} .grid .card:first-child .amount{font-size:34px} }
+
+  /* ===== UX v10: metas/cartões instrumento + microinterações ===== */
+  .page.active { animation: aureonFade .28s ease both; }
+  @keyframes aureonFade { from { opacity:0; transform:translateY(6px);} to { opacity:1; transform:none;} }
+  .btn:active,.nav button:active,.bottom button:active { transform:scale(.97); }
+  .bar span { transition:width .6s cubic-bezier(.22,1,.36,1); }
+  .goal-ring circle { transition:stroke-dashoffset .8s cubic-bezier(.22,1,.36,1); }
+  @media (prefers-reduced-motion: reduce){ .page.active{animation:none} .bar span,.goal-ring circle{transition:none} }
+  .greeting { font-size:13px; color:var(--muted); letter-spacing:.14em; text-transform:uppercase; margin-bottom:2px; }
+  .greeting b { color:var(--text); font-weight:650; }
+  html[data-theme="light"] .greeting { font-family:ui-serif,Georgia,serif; text-transform:none; letter-spacing:.02em; font-size:17px; }
+  #cardList .card { border-top:2px solid var(--accent); background:transparent; border-left:none; border-right:none; border-bottom:1px solid var(--line); border-radius:0; padding:18px 2px; }
+  #goalList .card { background:transparent; border:none; border-bottom:1px solid var(--line); border-radius:0; padding:18px 2px; }
+  .card-gauge { display:flex; align-items:center; gap:16px; margin:10px 0 4px; }
+  .empty { border:1px dashed var(--line); border-radius:6px; padding:18px; text-align:center; color:var(--muted); }
 </style>
 </head>
 <body>
@@ -530,7 +545,8 @@
   <section class="page active" id="dashboard">
     <div class="heading">
       <div>
-        <h1>Visão geral</h1>
+        <div class="greeting" id="greeting">Olá, <b>Victor</b></div>
+      <h1>Visão geral</h1>
         <div class="month-switcher">
           <button class="btn" type="button" data-month-nav="-1" aria-label="Mês anterior">‹</button>
           <span class="month-label" id="monthTitle">—</span>
@@ -2034,8 +2050,15 @@
               <strong>${esc(c.name)}</strong>
               <span class="tag">Crédito</span>
             </div>
-            <div class="amount">${money(c.limit)}</div>
-            <div class="small muted">Limite total</div>
+            <div class="card-gauge">
+              <svg width="74" height="74" viewBox="0 0 86 86" role="img" aria-label="${pct.toFixed(0)}% do limite utilizado">
+                <circle cx="43" cy="43" r="36" fill="none" stroke="var(--line)" stroke-width="7"/>
+                <circle cx="43" cy="43" r="36" fill="none" stroke="${pct >= 90 ? 'var(--red)' : pct >= 70 ? 'var(--gold)' : 'var(--lav)'}" stroke-width="7" stroke-linecap="round"
+                  stroke-dasharray="${(2*Math.PI*36).toFixed(1)}" stroke-dashoffset="${(2*Math.PI*36*(1-pct/100)).toFixed(1)}" transform="rotate(-90 43 43)"/>
+                <text x="43" y="49" text-anchor="middle" fill="var(--text)" font-size="17" font-weight="650">${pct.toFixed(0)}%</text>
+              </svg>
+              <div><div class="amount">${money(available)}</div><div class="small muted">Limite disponível de ${money(c.limit)}</div></div>
+            </div>
             <div class="row small" style="margin-top:12px">
               <span>Fatura de ${esc(formatMonthLabel(selectedMonth))}</span>
               <b class="${billMonth > 0 ? 'gold' : ''}">${money(billMonth)}</b>
@@ -2079,7 +2102,7 @@
         return `
           <div class="item">
             <div class="item-info">
-              <strong>${esc(p.description)}</strong>
+              ${catIcon(p.category || 'Compras', 'expense')}<strong>${esc(p.description)}</strong>
               <small>${esc(cardName)} · ${totalInst}x de ${money(instVal)} · Início: ${esc(startMonth)}</small>
               <div class="item-meta">
                 <span class="tag ${idx >= 0 && idx < totalInst ? 'warn' : ''}">${activeLabel}</span>
@@ -2291,10 +2314,16 @@
       const target = Math.max(0.01, Number(g.target) || 0);
       const pct = Math.min(100, ((Number(g.saved) || 0) / target) * 100);
       return `
-        <div class="item">
+        <div class="item goal-ring">
+          <svg width="58" height="58" viewBox="0 0 86 86" role="img" aria-label="${pct.toFixed(0)}% da meta ${esc(g.name)}">
+            <circle cx="43" cy="43" r="36" fill="none" stroke="var(--line)" stroke-width="7"/>
+            <circle cx="43" cy="43" r="36" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"
+              stroke-dasharray="${(2*Math.PI*36).toFixed(1)}" stroke-dashoffset="${(2*Math.PI*36*(1-pct/100)).toFixed(1)}" transform="rotate(-90 43 43)"/>
+            <text x="43" y="49" text-anchor="middle" fill="var(--text)" font-size="18" font-weight="650">${pct.toFixed(0)}%</text>
+          </svg>
           <div class="item-info">
             <strong>${esc(g.name)}</strong>
-            <small>${money(g.saved)} de ${money(g.target)} (${pct.toFixed(0)}%)</small>
+            <small>${money(g.saved)} de ${money(g.target)} · faltam ${money(Math.max(0,(Number(g.target)||0)-(Number(g.saved)||0)))}</small>
             <div class="bar"><span style="width:${pct}%"></span></div>
           </div>
         </div>
@@ -3233,6 +3262,9 @@
       applyTheme(next);
       try { localStorage.setItem('aureon-theme', next); } catch {}
     };
+    const greet = document.getElementById('greeting');
+    if (greet) { const h = new Date().getHours(); const part = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+      greet.innerHTML = part + ', <b>Victor</b> · ' + new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'}); }
     let deferredInstall = null;
     window.addEventListener('beforeinstallprompt', e => {
       e.preventDefault();
