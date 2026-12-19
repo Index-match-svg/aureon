@@ -486,6 +486,21 @@
   html[data-theme="light"] .amount, html[data-theme="light"] .item-amount { font-family: ui-serif,Georgia,serif; }
   html[data-theme="light"] .card { border-radius:10px; }
   html[data-theme="light"] .item { border-bottom:1px dotted #C9BFA6; }
+
+  /* ===== UX v9: instrumento ===== */
+  .grid .card:first-child { grid-column: span 2; background:transparent; border:none; border-top:1px solid var(--line); border-bottom:1px solid var(--line); border-radius:0; padding:18px 2px; }
+  .grid .card:first-child .amount { font-size:42px; font-weight:600; }
+  .grid .card:not(:first-child) { background:transparent; border:none; border-bottom:1px solid var(--line); border-radius:0; padding:14px 2px; }
+  .heading h1 { font-size:15px; text-transform:uppercase; letter-spacing:.22em; font-weight:650; }
+  .heading h1::before { content:"■ "; color:var(--accent); font-size:10px; vertical-align:2px; }
+  .chart { height:auto; min-height:170px; }
+  .goal-ring { display:flex; gap:16px; align-items:center; }
+  .goal-ring svg { flex:0 0 auto; }
+  .cat-ico { display:inline-grid; place-items:center; width:34px; height:34px; border:1px solid var(--line); border-radius:8px; margin-right:10px; vertical-align:middle; color:var(--accent); }
+  .cat-ico svg { width:18px; height:18px; }
+  .nav svg,.bottom svg { width:19px; height:19px; }
+  .item { align-items:center; }
+  @media (max-width:720px){ .grid .card:first-child{grid-column:span 2} .grid .card:first-child .amount{font-size:34px} }
 </style>
 </head>
 <body>
@@ -555,7 +570,7 @@
     <div class="two">
       <div class="card">
         <div class="row">
-          <strong>Fluxo dos últimos 6 meses</strong>
+          <strong>Fluxo do mês</strong>
           <span class="tag">Receitas / despesas</span>
         </div>
         <div class="chart" id="chart"></div>
@@ -1256,14 +1271,14 @@
     income: ['Salário', 'Renda extra', 'Freelance', 'Investimentos', 'Reembolso', 'Outros']
   };
   const pages = [
-    ['dashboard', '⌂', 'Início'],
-    ['movements', '↔', 'Movimentos'],
-    ['goals', '◎', 'Metas'],
-    ['cards', '▣', 'Cartões'],
-    ['budget', '◔', 'Orçamento'],
-    ['reports', '▥', 'Relatórios'],
-    ['tips', '✧', 'Dicas'],
-    ['backup', '⚙', 'Backup']
+    ['dashboard', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 11 12 4l8 7v9h-6v-6H10v6H4z"/></svg>', 'Início'],
+    ['movements', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4"/></svg>', 'Movimentos'],
+    ['goals', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg>', 'Metas'],
+    ['cards', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="M3 10h18"/></svg>', 'Cartões'],
+    ['budget', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3a9 9 0 1 0 9 9H12z"/></svg>', 'Orçamento'],
+    ['reports', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M5 20V10M12 20V4M19 20v-8"/></svg>', 'Relatórios'],
+    ['tips', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/></svg>', 'Dicas'],
+    ['backup', '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M6 6l2 2M16 16l2 2M18 6l-2 2M8 16l-2 2"/></svg>', 'Backup']
   ];
 
   const defaultAccounts = () => ['Conta corrente', 'Dinheiro'].map(n => ({ name: n, opening: 0 }));
@@ -1855,6 +1870,21 @@
   }
 
   /* ===== Renderização ===== */
+  function catIcon(cat, type) {
+    const paths = {
+      'Moradia':'M4 11 12 4l8 7v9h-6v-6H10v6H4z','Alimentação':'M6 3v8M10 3v8M8 11v10M17 3c-2 3-2 7 0 9v9',
+      'Transporte':'M5 16l1.5-6h11L19 16M5 16h14v4h-2v-2H7v2H5z','Saúde':'M12 5v14M5 12h14',
+      'Lazer':'M5 19c6 0 14-8 14-14-6 0-14 8-14 14zM5 19c2-5 6-9 10-11','Compras':'M6 8h13l-1.5 11h-10zM9 8a3 3 0 0 1 6 0',
+      'Educação':'M4 6c3-1.5 6-1.5 8 0v13c-2-1.5-5-1.5-8 0zM20 6c-3-1.5-6-1.5-8 0v13c2-1.5 5-1.5 8 0z',
+      'Assinaturas':'M5 5h14v14H5zM5 10h14','Contas':'M7 3h10v18l-2.5-1.8L12 21l-2.5-1.8L7 21zM10 8h4M10 12h4',
+      'Pets':'M7 10a2 2 0 1 1 0 .01M12 7a2 2 0 1 1 0 .01M17 10a2 2 0 1 1 0 .01M12 12c3 0 6 2.5 6 5.5 0 2-2 3-4 2.2-1.3-.5-2.7-.5-4 0-2 .8-4-.2-4-2.2C6 14.5 9 12 12 12z',
+      'Fatura do cartão':'M3 6h18v13H3zM3 10h18','Metas e reservas':'M12 4a8 8 0 1 0 8 8M12 8a4 4 0 1 0 4 4',
+      'Salário':'M4 8h16v11H4zM9 8V6a3 3 0 0 1 6 0v2','Investimentos':'M4 18 9 12l4 3 7-8M15 7h5v5'
+    };
+    const d = paths[cat] || (type === 'income' ? 'M12 19V6M6 12l6-6 6 6' : type === 'transfer' ? 'M4 8h13M13 4l4 4-4 4M20 16H7M11 12l-4 4 4 4' : 'M12 5v13M6 12l6 6 6-6');
+    return `<span class="cat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg></span>`;
+  }
+
   function txHTML(arr) {
     if (!arr.length) return '<div class="empty">Nenhum lançamento por aqui ainda.</div>';
     return sortTxDesc(arr).map(x => {
@@ -1863,7 +1893,7 @@
       return `
         <div class="item">
           <div class="item-info">
-            <strong>${esc(x.description)}</strong>
+            ${catIcon(x.category, x.type)}<strong>${esc(x.description)}</strong>
             <small>${esc(x.category)} · ${dateBR} · ${esc(x.account)}${x.type === 'transfer' ? ' → ' + esc(x.toCard ? ((data.cards.find(c => c.id === x.toCard) || {}).name || 'Cartão') : x.toAccount) : ''}</small>
             <div class="item-meta">
               <button type="button" class="btn status-pill ${isPaid ? 'paid' : 'pending'}" data-toggle-tx="${esc(x.id)}" title="Clique para alternar o status">
@@ -1895,7 +1925,15 @@
             <span>${esc(name)} <span class="muted">(${pct.toFixed(0)}%)</span></span>
             <b>${money(val)}</b>
           </div>
-          <div class="bar"><span style="width:${pct}%"></span></div>
+          <div class="goal-ring">
+            <svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="${pct.toFixed(0)}% da meta">
+              <circle cx="43" cy="43" r="36" fill="none" stroke="var(--line)" stroke-width="6"/>
+              <circle cx="43" cy="43" r="36" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"
+                stroke-dasharray="${(2*Math.PI*36).toFixed(1)}" stroke-dashoffset="${(2*Math.PI*36*(1-pct/100)).toFixed(1)}" transform="rotate(-90 43 43)"/>
+              <text x="43" y="48" text-anchor="middle" fill="var(--text)" font-size="17" font-weight="650">${pct.toFixed(0)}%</text>
+            </svg>
+            <div style="flex:1"><div class="bar"><span style="width:${pct}%"></span></div></div>
+          </div>
         </div>
       `;
     }).join('');
@@ -1944,26 +1982,31 @@
   }
 
   function renderChart() {
-    const baseDate = monthKeyToDate(selectedMonth);
-    const months = [];
-    for (let i = 5; i >= 0; i--) {
-      const d = new Date(baseDate.getFullYear(), baseDate.getMonth() - i, 1);
-      const k = formatMonthKey(d);
-      const list = monthTx(k);
-      months.push({
-        label: d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', ''),
-        i: sumPaid(list, 'income'),
-        o: sumPaid(list, 'expense')
-      });
+    // Fluxo do mês selecionado: acumulado diário de receitas (lavanda) e despesas (coral tracejado)
+    const [y, mo] = selectedMonth.split('-').map(Number);
+    const days = new Date(y, mo, 0).getDate();
+    const list = monthTx(selectedMonth).filter(x => x.status !== 'pending');
+    let accI = 0, accO = 0; const ptsI = [], ptsO = [];
+    for (let d = 1; d <= days; d++) {
+      const ds = `${selectedMonth}-${String(d).padStart(2, '0')}`;
+      list.forEach(x => { if (x.date === ds) { if (x.type === 'income') accI += Number(x.amount) || 0; if (x.type === 'expense') accO += Number(x.amount) || 0; } });
+      ptsI.push(accI); ptsO.push(accO);
     }
-    const max = Math.max(1, ...months.flatMap(x => [x.i, x.o]));
-    $('chart').innerHTML = months.map(x => `
-      <div class="barcol">
-        <i title="Receitas: ${money(x.i)}" style="height:${Math.max(2, (x.i / max) * 100)}%"></i>
-        <b title="Despesas: ${money(x.o)}" style="height:${Math.max(2, (x.o / max) * 100)}%"></b>
-      </div>
-    `).join('');
-    $('chartLabels').innerHTML = months.map(x => `<span>${esc(x.label)}</span>`).join('');
+    const max = Math.max(1, accI, accO), W = 640, H = 190, P = 28;
+    const X = i => P + (i / Math.max(1, days - 1)) * (W - 2 * P);
+    const Y = v => H - P - (v / max) * (H - 2 * P);
+    const line = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
+    const grid = [0, .25, .5, .75, 1].map(f => `<line x1="${P}" x2="${W - P}" y1="${Y(max * f)}" y2="${Y(max * f)}" stroke="var(--line)" stroke-width="1"/><text x="2" y="${Y(max * f) + 3}" fill="var(--muted)" font-size="9">${f === 0 ? '0' : Math.round(max * f / 1000) + 'k'}</text>`).join('');
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fluxo acumulado do mês: receitas ${money(accI)}, despesas ${money(accO)}">
+      ${grid}
+      <path d="${line(ptsO)}" fill="none" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="5 4"/>
+      <path d="${line(ptsI)}" fill="none" stroke="var(--lav)" stroke-width="2.2"/>
+      <circle cx="${X(days - 1)}" cy="${Y(accI)}" r="4" fill="var(--lav)"/>
+      <circle cx="${X(days - 1)}" cy="${Y(accO)}" r="4" fill="var(--red)"/>
+      <text x="${W - P}" y="${Math.max(12, Y(accI) - 8)}" text-anchor="end" fill="var(--lav)" font-size="12" font-weight="650">${money(accI)}</text>
+      <text x="${W - P}" y="${Math.min(H - 6, Y(accO) + 16)}" text-anchor="end" fill="var(--red)" font-size="12" font-weight="650">${money(accO)}</text>
+    </svg>`;
+    $('chartLabels').innerHTML = `<span>01</span><span>${esc(formatMonthLabel(selectedMonth))}</span><span>${days}</span>`;
   }
 
   function renderCards() {
