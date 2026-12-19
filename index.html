@@ -3159,13 +3159,13 @@
     const savedTheme = (() => { try { return localStorage.getItem('aureon-theme'); } catch { return null; } })();
     const applyTheme = t => {
       document.documentElement.dataset.theme = t;
-      const btn = $('themeBtn');
+      const btn = document.getElementById('themeBtn');
       if (btn) btn.textContent = t === 'light' ? '☾ Tema' : '☀ Tema';
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', t === 'light' ? '#F4F1EA' : '#111318');
     };
     applyTheme(savedTheme === 'light' ? 'light' : 'dark');
-    const btn = $('themeBtn');
+    const btn = document.getElementById('themeBtn');
     if (btn) btn.onclick = () => {
       const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
       applyTheme(next);
@@ -3175,10 +3175,10 @@
     window.addEventListener('beforeinstallprompt', e => {
       e.preventDefault();
       deferredInstall = e;
-      const ib = $('installBtn');
+      const ib = document.getElementById('installBtn');
       if (ib) ib.hidden = false;
     });
-    const ib = $('installBtn');
+    const ib = document.getElementById('installBtn');
     if (ib) ib.onclick = async () => {
       if (!deferredInstall) return;
       deferredInstall.prompt();

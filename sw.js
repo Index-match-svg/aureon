@@ -1,6 +1,6 @@
 // Aureon service worker: cache do app shell para uso offline.
 // Atualize CACHE ao publicar nova versão.
-const CACHE = 'aureon-v7';
+const CACHE = 'aureon-v7-1';
 const ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
