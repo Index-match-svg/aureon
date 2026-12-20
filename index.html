@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Aureon v12 (base v11.1): refinamento de limite/faturas pagas, preservação de dia em recorrências, ordenação determinística, sincronização persistente e exportação aprimorada. -->
+<!-- Aureon v13.0.0 (mescla v12.9 + v13.0.0): refinamento de limite/faturas pagas, preservação de dia em recorrências, ordenação determinística, sincronização persistente e exportação aprimorada. -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -282,6 +282,15 @@
   .barcol b { background: repeating-linear-gradient(135deg, var(--red) 0 4px, #C97177 4px 8px); }
   .chartlabels { display: flex; justify-content: space-around; color: var(--muted); font-size: 11px; margin-top: 8px; text-transform: capitalize; }
 
+  .movement-filters { grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: end; }
+  .movement-search { grid-column: span 2; }
+  .movement-filter-actions { display:flex; align-items:center; justify-content:space-between; gap:10px; min-height:42px; }
+  @media (max-width: 720px) {
+    .movement-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .movement-search { grid-column: span 2; }
+    .movement-filter-actions { grid-column: span 2; }
+  }
+
   /* Modals */
   .modal { display: none; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.72); backdrop-filter: blur(2px); z-index: 20; align-items: center; justify-content: center; padding: 16px; }
   .modal.show { display: flex; }
@@ -477,7 +486,7 @@
       <div id="accountList" class="list"></div>
     </div>
     <div class="card">
-      <div class="formgrid">
+      <div class="formgrid movement-filters">
         <label>Tipo
           <select class="field" id="filterType">
             <option value="all">Todos</option>
@@ -486,8 +495,15 @@
             <option value="transfer">Transferências</option>
           </select>
         </label>
-        <label>Buscar
-          <input class="field" id="search" placeholder="Descrição, categoria ou conta">
+        <label>Categoria
+          <select class="field" id="filterCategory"><option value="all">Todas as categorias</option></select>
+        </label>
+        <label>Status
+          <select class="field" id="filterStatus">
+            <option value="all">Todos</option>
+            <option value="paid">Realizados</option>
+            <option value="pending">Pendentes</option>
+          </select>
         </label>
         <label>Período
           <select class="field" id="filterPeriod">
@@ -495,6 +511,13 @@
             <option value="month">Mês selecionado</option>
           </select>
         </label>
+        <label class="movement-search">Buscar
+          <input class="field" id="search" placeholder="Descrição, categoria, conta, valor ou data" autocomplete="off">
+        </label>
+        <div class="movement-filter-actions">
+          <button class="btn small" type="button" id="clearMovementFilters">Limpar filtros</button>
+          <span class="small muted" id="movementCount" aria-live="polite">0 lançamentos</span>
+        </div>
       </div>
       <div id="movementList" class="list" style="margin-top:14px"></div>
     </div>
@@ -652,7 +675,7 @@
     </div>
     <div class="card" style="margin-top:12px">
       <strong>Comparação mensal</strong>
-      <div class="small muted">Barra verde: receitas · vermelha: despesas · valor: resultado do mês</div>
+      <div class="small muted">Barra lavanda: receitas · coral: despesas · valor: resultado do mês</div>
       <div id="repCompare" class="list"></div>
     </div>
   </section>
@@ -1449,6 +1472,13 @@
       if (d[k] !== undefined && !Array.isArray(d[k])) errors.push(`Campo "${k}" inválido.`);
     });
     if (d.budgets !== undefined && (typeof d.budgets !== 'object' || d.budgets === null || Array.isArray(d.budgets))) errors.push('Campo "budgets" inválido.');
+    if (d.meta !== undefined) {
+      const isObjMeta = d.meta && typeof d.meta === 'object' && !Array.isArray(d.meta);
+      if (!isObjMeta) errors.push('Campo "meta" inválido.');
+      else if (d.meta.importBatches !== undefined && !Array.isArray(d.meta.importBatches)) {
+        errors.push('Campo "meta.importBatches" inválido.');
+      }
+    }
     if (errors.length) return errors;
     const seenIds = new Set();
     const checkId = (x, label) => {
@@ -2340,28 +2370,51 @@
   }
 
 
+  const normalizeMovementSearch = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  function filterMovementTransactions(transactions, filters, monthKey) {
+    const query = normalizeMovementSearch(filters.query);
+    return transactions.filter(x => {
+      const okType = filters.type === 'all' || x.type === filters.type;
+      const okCategory = filters.category === 'all' || x.category === filters.category;
+      const okStatus = filters.status === 'all' || (x.status || 'paid') === filters.status;
+      const okPeriod = filters.period !== 'month' || formatMonthKey(x.date) === monthKey;
+      const dateBR = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || ''))
+        ? String(x.date).split('-').reverse().join('/') : '';
+      const amountBR = Number.isFinite(Number(x.amount)) ? money(Number(x.amount)) : '';
+      const searchable = normalizeMovementSearch(`${x.description || ''} ${x.category || ''} ${x.account || ''} ${x.amount || ''} ${amountBR} ${x.date || ''} ${dateBR} ${x.toAccount || ''}`);
+      return okType && okCategory && okStatus && okPeriod && (!query || searchable.includes(query));
+    });
+  }
+
   let movementFilterKey = '';
   function renderMovements() {
     const listEl = $('movementList');
     if (!listEl) return;
-    const typeFilter = $('filterType') ? $('filterType').value : 'all';
-    const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-    const query = norm(($('search') ? $('search').value : '').trim());
-    const period = $('filterPeriod') ? $('filterPeriod').value : 'all';
-    const filterKey = `${typeFilter}|${period}|${selectedMonth}|${query}`;
+    const get = (id, fallback) => $(id) ? $(id).value : fallback;
+    const filters = {
+      type: get('filterType', 'all'), category: get('filterCategory', 'all'),
+      status: get('filterStatus', 'all'), period: get('filterPeriod', 'all'),
+      query: get('search', '')
+    };
+    const categoryEl = $('filterCategory');
+    if (categoryEl) {
+      const selected = categoryEl.value || 'all';
+      const allCats = [...new Set(Object.values(categories).flat())].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+      categoryEl.innerHTML = '<option value="all">Todas as categorias</option>' + allCats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      categoryEl.value = allCats.includes(selected) ? selected : 'all';
+      filters.category = categoryEl.value;
+    }
+    const filterKey = `${filters.type}|${filters.category}|${filters.status}|${filters.period}|${selectedMonth}|${normalizeMovementSearch(filters.query)}`;
     if (filterKey !== movementFilterKey) { movementFilterKey = filterKey; movementLimit = 100; }
-    const filtered = sortTxDesc(data.tx.filter(x => {
-      const okType = typeFilter === 'all' || x.type === typeFilter;
-      const okPeriod = period === 'all' || formatMonthKey(x.date) === selectedMonth;
-      const hay = norm(`${x.description} ${x.category} ${x.account}`);
-      return okType && okPeriod && hay.includes(query);
-    }));
+    const filtered = sortTxDesc(filterMovementTransactions(data.tx, filters, selectedMonth));
+    const count = $('movementCount');
+    if (count) count.textContent = `${filtered.length} ${filtered.length === 1 ? 'lançamento' : 'lançamentos'}`;
     const slice = filtered.slice(0, movementLimit);
     const remaining = filtered.length - slice.length;
     const moreBtn = remaining > 0
       ? `<div style="margin-top:12px;text-align:center"><button type="button" class="btn" id="loadMoreMovementsBtn">Mostrar mais (${remaining} restantes)</button></div>`
       : '';
-    listEl.innerHTML = txHTML(slice) + moreBtn;
+    listEl.innerHTML = slice.length ? txHTML(slice) + moreBtn : '<div class="empty">Nenhum lançamento encontrado com esses filtros.</div>';
     const btn = $('loadMoreMovementsBtn');
     if (btn) btn.onclick = () => { movementLimit += 100; renderMovements(); };
   }
@@ -2971,7 +3024,10 @@
       const from = x.startMonth < earliest ? earliest : x.startMonth;
       const until = x.endMonth && x.endMonth < horizon ? x.endMonth : horizon;
       for (let k = from; k <= until; k = addMonths(k, 1)) {
-        if (x.generated.includes(k) || data.tx.some(t => t.recurringKey === x.id + '|' + k)) { if (!x.generated.includes(k)) x.generated.push(k); continue; }
+        if (x.generated.includes(k) || data.tx.some(t => t.recurringKey === x.id + '|' + k)) {
+          if (!x.generated.includes(k)) { x.generated.push(k); changed = true; }
+          continue;
+        }
         const [y, mo] = k.split('-').map(Number);
         const day = Math.min(Number(x.day) || 1, new Date(y, mo, 0).getDate());
         data.tx.push({
@@ -3151,7 +3207,12 @@
       form.dataset.saving = '1';
       const btn = form.querySelector('[type="submit"]');
       if (btn) btn.disabled = true;
-      setTimeout(() => { form.dataset.saving = ''; if (btn) btn.disabled = false; }, 1200);
+      queueMicrotask(() => {
+        saveQueue.catch(() => {}).finally(() => {
+          form.dataset.saving = '';
+          if (btn) btn.disabled = false;
+        });
+      });
     }, true);
   });
 
@@ -3320,7 +3381,13 @@
   });
 
   $('filterType').onchange = render;
+  $('filterCategory').onchange = render;
+  $('filterStatus').onchange = render;
   $('filterPeriod').onchange = render;
+  $('clearMovementFilters').onclick = () => {
+    $('filterType').value = 'all'; $('filterCategory').value = 'all'; $('filterStatus').value = 'all';
+    $('filterPeriod').value = 'all'; $('search').value = ''; render();
+  };
   $('repPeriod').onchange = render;
   $('repAccount').onchange = render;
   $('search').oninput = () => {
@@ -3344,11 +3411,16 @@
 
   window.backup = async () => {
     data.meta = { ...(data.meta || {}), lastBackupAt: new Date().toISOString() };
-    const json = JSON.stringify({ version: SCHEMA, exportedAt: new Date().toISOString(), data }, null, 2);
-    try { await save(); } catch (e) { /* o backup ainda é baixado */ }
+    // Se a persistência funcionar, exporta também a revisão/updatedAt recém-gravados.
+    // Se falhar, mantém um snapshot íntegro do estado em memória, sem revisão otimista.
+    const fallbackSnapshot = JSON.parse(JSON.stringify(data));
+    let saved = false;
+    try { await save(); saved = true; } catch (e) { /* o backup ainda é baixado */ }
+    const backupData = saved ? JSON.parse(JSON.stringify(data)) : fallbackSnapshot;
+    const json = JSON.stringify({ version: SCHEMA, exportedAt: new Date().toISOString(), data: backupData }, null, 2);
     download(`aureon-backup-${today()}.json`, json, 'application/json');
     render();
-    toast(`Backup JSON baixado (${data.tx.length} lançamentos, ${data.purchases.length} compras).`);
+    toast(`Backup JSON baixado (${backupData.tx.length} lançamentos, ${backupData.purchases.length} compras).`);
   };
 
 
@@ -3360,11 +3432,11 @@
     return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash },
       base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   }
-  async function encryptBackup(password) {
+  async function encryptBackup(password, backupData = data) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await deriveKey(password, salt);
-    const plain = new TextEncoder().encode(JSON.stringify({ version: SCHEMA, exportedAt: new Date().toISOString(), data }));
+    const plain = new TextEncoder().encode(JSON.stringify({ version: SCHEMA, exportedAt: new Date().toISOString(), data: backupData }));
     const cipher = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain);
     return { app: 'Aureon', version: 1, encrypted: true, kdf: 'PBKDF2-SHA256-310k', kdfParams: { iterations: 310000, hash: 'SHA-256' }, cipher: 'AES-GCM-256',
       salt: b64(salt), iv: b64(iv), payload: b64(cipher) };
@@ -3384,8 +3456,11 @@
     if (!window.crypto || !crypto.subtle) { toast('Criptografia indisponível neste navegador/contexto.', 'error'); return; }
     try {
       data.meta = { ...(data.meta || {}), lastBackupAt: new Date().toISOString() };
-      const enc = await encryptBackup(pw);
-      try { await save(); } catch (e) { /* backup ainda é baixado */ }
+      const fallbackSnapshot = JSON.parse(JSON.stringify(data));
+      let saved = false;
+      try { await save(); saved = true; } catch (e) { /* backup ainda é baixado */ }
+      const backupData = saved ? JSON.parse(JSON.stringify(data)) : fallbackSnapshot;
+      const enc = await encryptBackup(pw, backupData);
       download(`aureon-backup-${today()}.aureon`, JSON.stringify(enc, null, 2), 'application/json');
       $('backupPassword').value = '';
       render();
@@ -3592,15 +3667,19 @@
     if (!affected) { toast('Nenhum lançamento encontrado para este lote.', 'warn'); return; }
     confirmAction(
       'Desfazer lote de importação',
-      `Remover os ${affected} lançamentos importados neste lote?`,
+      `Reverter ou remover os ${affected} lançamentos associados a este lote?`,
       async () => {
+        let removedCount = 0;
+        let revertedCount = 0;
         data.tx = data.tx.filter(t => {
           if (t.importBatch !== batchId) return true;
           if (reconciledIds.has(t.id)) {
             t.status = 'pending';
             delete t.externalId; delete t.origin; delete t.importBatch;
+            revertedCount++;
             return true;
           }
+          removedCount++;
           return false;
         });
         if (data.meta && Array.isArray(data.meta.importBatches)) {
@@ -3608,7 +3687,10 @@
         }
         await save();
         render();
-        toast(`Lote desfeito (${affected} lançamentos removidos).`);
+        const parts = [];
+        if (removedCount) parts.push(`${removedCount} removido(s)`);
+        if (revertedCount) parts.push(`${revertedCount} revertido(s) para pendente`);
+        toast(`Lote desfeito (${parts.join(', ')}).`);
       }
     );
   };
@@ -3751,8 +3833,10 @@
   if (window.__AUREON_TEST__) window.__Aureon = { purchaseRemaining, cardCommittedTotal, parseMoney, billingMonth, dueDate, instAmount, purchaseInstallmentForMonth,
     normalizeData, validateBackup, chooseStored, accountBalance, reportTx, cardCharges, cardBill,
     cardPaidTotal, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
-    accountDeleteMessage, getData: () => data, setData: d => normalizeData(d),
-    setSelectedMonth: k => { selectedMonth = k; }, renderMovements, projectCashflow, normalizeOfxDate, classifyImportRow,
+    accountDeleteMessage, getData: () => data,
+    setData: d => { normalizeData(d); baseRevision = Number(data.meta && data.meta.revision) || 0; },
+    save, load, clearAllStorage, getLoadFailed: () => loadFailed,
+    setSelectedMonth: k => { selectedMonth = k; }, renderMovements, filterMovementTransactions, projectCashflow, normalizeOfxDate, classifyImportRow,
     classifyImportRows, parseCsvStatement, parseOfxStatement, goalPlan, pauseRecurring, reactivateRecurring, canToggleTx };
 
   /* ===== Inicialização ===== */
@@ -3818,7 +3902,10 @@
       if (ib) ib.hidden = false;
     });
     const ib = document.getElementById('installBtn');
-    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches && ib) ib.hidden = true;
+    const isStandalone =
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) ||
+      window.navigator.standalone === true;
+    if (isStandalone && ib) ib.hidden = true;
     window.addEventListener('appinstalled', () => { if (ib) ib.hidden = true; deferredInstall = null; });
     if (ib) ib.onclick = async () => {
       if (deferredInstall) {
