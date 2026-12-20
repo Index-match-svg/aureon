@@ -3606,8 +3606,10 @@
     if (greet) {
       const h = new Date().getHours();
       const part = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
-      const userName = (data && data.meta && data.meta.userName) ? String(data.meta.userName).trim() : '';
-      const who = userName ? `, <b>${esc(userName)}</b>` : '';
+      // Este bloco roda fora do escopo principal: não usar data/esc/toast daqui.
+      let who = '';
+      try { const raw = localStorage.getItem('FinanSmartPersonal_v2'); const nm = raw && JSON.parse(raw)?.meta?.userName;
+        if (nm) { const b = document.createElement('b'); b.textContent = String(nm).trim(); who = ', ' + b.outerHTML; } } catch {}
       greet.innerHTML = part + who + ' · ' + new Date().toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});
     }
     let deferredInstall = null;
