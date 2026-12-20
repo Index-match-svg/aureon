@@ -1083,17 +1083,26 @@
     if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6 ? Math.round(value * 100) / 100 : NaN;
     let s = String(value ?? '').trim().replace(/\s+/g, '');
     if (!s) return NaN;
-    // Se tiver vírgula, assume formato BR: remove pontos de milhar e troca vírgula por ponto
     s = s.replace(/^R\$/i, '');
+    // Formato contábil de extrato: (1.234,56) é negativo; sinal + é aceito.
+    let sign = 1;
+    if (/^\(.*\)$/.test(s)) { sign = -1; s = s.slice(1, -1).replace(/^R\$/i, ''); }
+    if (s.startsWith('+')) s = s.slice(1);
+    else if (s.startsWith('-')) { sign = -sign; s = s.slice(1); }
+    // Agrupamento de milhar precisa ser válido: "12.34,56" não vira 1234,56.
+    // No máximo 2 casas decimais: rejeita "10,999" e notação científica ("1e3").
+    let normalized = null;
     if (s.includes(',')) {
-      s = s.replace(/\./g, '').replace(',', '.');
+      const m = s.match(/^(\d{1,3}(?:\.\d{3})+|\d+),(\d{1,2})$/);
+      if (m) normalized = m[1].replace(/\./g, '') + '.' + m[2];
     } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
-      s = s.replace(/\./g, '');
+      normalized = s.replace(/\./g, '');
+    } else if (/^\d+(\.\d{1,2})?$/.test(s)) {
+      normalized = s;
     }
-    // No máximo 2 casas decimais: rejeita "10,999" e notação científica ("1e3")
-    if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return NaN;
-    const n = Number(s);
-    return Number.isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+    if (normalized === null) return NaN;
+    const n = sign * Number(normalized);
+    return Number.isFinite(n) ? Math.round(n * 100) / 100 + 0 : NaN;
   }
 
   // Gera ID seguro mesmo em file:// ou navegadores antigos
@@ -1211,7 +1220,6 @@
   const SCHEMA = 5;
   let movementLimit = 100;
   let searchDebounceTimer = null;
-  let cardCalcCache = { rev: -1, map: new Map() };
 
   /* ===== Sincronização entre abas ===== */
   const channel = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('aureon-sync') : null;
@@ -1269,10 +1277,20 @@
     const schema = o => Number(o && o.schema) || 0;
     if (schema(fromLocal) !== schema(fromDB)) return schema(fromLocal) > schema(fromDB) ? fromLocal : fromDB;
     const count = o => ['tx', 'goals', 'cards', 'purchases', 'recurring'].reduce((a, k) => a + (Array.isArray(o[k]) ? o[k].length : 0), 0);
+    if (count(fromLocal) === 0 && count(fromDB) > 0) return fromDB;
+    if (count(fromDB) === 0 && count(fromLocal) > 0) return fromLocal;
     return count(fromLocal) > count(fromDB) ? fromLocal : fromDB;
   }
 
+  let saveQueue = Promise.resolve();
   function save() {
+    // Salvamentos em fila: dois toques rápidos não disputam a mesma revisão
+    // (a disputa abortava a transação e recarregava dados antigos por cima).
+    const run = saveQueue.then(() => saveNow(), () => saveNow());
+    saveQueue = run.catch(() => {});
+    return run;
+  }
+  function saveNow() {
     if (loadFailed) {
       toast('Salvamento bloqueado: não foi possível ler seus dados. Recarregue a página ou restaure um backup.', 'error');
       return Promise.reject(new Error('load-failed'));
@@ -1423,6 +1441,7 @@
   function validateBackup(d) {
     const errors = [];
     if (!d || typeof d !== 'object' || Array.isArray(d)) return ['Estrutura do backup inválida.'];
+    if ((Number(d.schema) || 0) > SCHEMA) return [`Backup de versão mais nova (schema ${d.schema}); atualize o Aureon antes de restaurar.`];
     ['tx', 'goals', 'cards', 'purchases'].forEach(k => {
       if (!Array.isArray(d[k])) errors.push(`Campo "${k}" ausente ou inválido.`);
     });
@@ -1678,12 +1697,19 @@
     modal('confirmModal', true);
   }
   $('confirmYesBtn').onclick = async () => {
+    if ($('confirmYesBtn').dataset.busy === '1') return;
+    $('confirmYesBtn').dataset.busy = '1';
     modal('confirmModal', false);
-    if (typeof confirmCallback === 'function') {
-      const fn = confirmCallback;
-      confirmCallback = null;
-      await fn();
-    }
+    try {
+      if (typeof confirmCallback === 'function') {
+        const fn = confirmCallback;
+        confirmCallback = null;
+        await fn();
+      }
+    } catch (err) {
+      toast('Não foi possível concluir. Seus dados anteriores foram preservados; recarregue a página.', 'error');
+      try { await load(); render(); } catch {}
+    } finally { $('confirmYesBtn').dataset.busy = ''; }
   };
 
   /* ===== Cálculos Financeiros ===== */
@@ -1719,6 +1745,7 @@
   function instAmount(p, idx) {
     const n = Math.max(1, Number(p.installments) || 1);
     const tot = Math.round((Number(p.amount) || 0) * 100);
+    if (!Number.isInteger(idx) || idx < 0 || idx >= n) return 0;
     const base = Math.floor(tot / n);
     return (idx === n - 1 ? tot - base * (n - 1) : base) / 100;
   }
@@ -1744,20 +1771,28 @@
     return day >= closeDay ? addMonths(key, 1) : key;
   }
 
-  // Valor das parcelas ainda em aberto (considera faturas efetivamente pagas e parcelas futuras)
+  // Valor das parcelas ainda em aberto. Pagamento parcial quita só a parte paga
+  // (rateada na fatura do mês); pagamento agendado (data futura) ainda não libera
+  // limite. Mês passado sem nenhum pagamento registrado é presumido quitado fora
+  // do app e não ressuscita quando um pagamento novo aparece.
   function purchaseRemaining(p) {
     const total = Math.max(1, Number(p.installments) || 1);
     const start = p.month || formatMonthKey(p.date);
     const curMonth = formatMonthKey(new Date());
-    const paidMonths = p.cardId ? paidInvoiceMonths(p.cardId) : new Set();
-    let sum = 0;
+    let sumCents = 0;
     for (let i = 0; i < total; i++) {
       const mKey = addMonths(start, i);
-      if (paidMonths.has(mKey)) continue;
-      if (paidMonths.size === 0 && mKey < curMonth) continue;
-      sum += instAmount(p, i);
+      const instCents = Math.round(instAmount(p, i) * 100);
+      if (!instCents) continue;
+      const paidCents = p.cardId ? Math.round(cardPaidTotal(p.cardId, mKey) * 100) : 0;
+      if (mKey < curMonth && paidCents === 0) continue;
+      if (paidCents === 0) { sumCents += instCents; continue; }
+      const card = data.cards.find(c => c.id === p.cardId);
+      const billCents = card ? Math.round(cardBill(card, mKey) * 100) : instCents;
+      const openCents = Math.max(0, billCents - paidCents);
+      sumCents += billCents > 0 ? Math.round(instCents * openCents / billCents) : 0;
     }
-    return r2(sum);
+    return sumCents / 100;
   }
 
   const r2 = v => Math.round(v * 100) / 100;
@@ -1950,8 +1985,9 @@
     if (!g.deadline) return '';
     const br = String(g.deadline).split('-').reverse().join('/');
     const m = diffMonths(formatMonthKey(new Date()), String(g.deadline).slice(0, 7));
-    if (m < 0) return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(br)} · faltam ${money(left)}</div>`;
-    const months = Math.max(1, m);
+    if (String(g.deadline) < today()) return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(br)} · faltam ${money(left)}</div>`;
+    // Meses inclusivos: guardar neste mês e no mês do prazo conta os dois.
+    const months = Math.max(1, m + 1);
     return `<div class="small muted" style="margin-top:8px">Prazo ${esc(br)} · guardar ${money(left / months)} por mês (${months} ${months === 1 ? 'mês' : 'meses'})</div>`;
   }
 
@@ -2037,11 +2073,7 @@
           .reduce((a, p) => a + purchaseInstallmentForMonth(p, selectedMonth), 0);
         // Limite usado = parcelas ainda não quitadas (faturas pagas liberam o respectivo valor)
         const cardPurchases = data.purchases.filter(p => p.cardId === c.id);
-        const totalPurchased = cardPurchases.reduce((a, p) => a + Math.round((Number(p.amount) || 0) * 100), 0) / 100;
-        const paidTotal = cardPaidTotal(c.id);
-        const used = paidTotal > 0
-          ? Math.max(0, r2(totalPurchased - paidTotal))
-          : Math.max(0, r2(cardPurchases.reduce((a, p) => a + purchaseRemaining(p), 0)));
+        const used = Math.max(0, r2(cardPurchases.reduce((a, p) => a + purchaseRemaining(p), 0)));
         const available = limit - used;
         const pct = Math.min(100, (used / limit) * 100);
         const paidInv = cardPaidTotal(c.id, selectedMonth);
@@ -2308,17 +2340,7 @@
   }
 
 
-  function getCardBillCached(cardId, monthKey) {
-    const rev = Number(data && data.meta && data.meta.revision) || 0;
-    if (cardCalcCache.rev !== rev) cardCalcCache = { rev, map: new Map() };
-    const key = `${cardId}|${monthKey}`;
-    if (!cardCalcCache.map.has(key)) {
-      const card = (data.cards || []).find(item => item.id === cardId);
-      cardCalcCache.map.set(key, card ? cardBill(card, monthKey) : 0);
-    }
-    return cardCalcCache.map.get(key);
-  }
-
+  let movementFilterKey = '';
   function renderMovements() {
     const listEl = $('movementList');
     if (!listEl) return;
@@ -2326,6 +2348,8 @@
     const norm = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const query = norm(($('search') ? $('search').value : '').trim());
     const period = $('filterPeriod') ? $('filterPeriod').value : 'all';
+    const filterKey = `${typeFilter}|${period}|${selectedMonth}|${query}`;
+    if (filterKey !== movementFilterKey) { movementFilterKey = filterKey; movementLimit = 100; }
     const filtered = sortTxDesc(data.tx.filter(x => {
       const okType = typeFilter === 'all' || x.type === typeFilter;
       const okPeriod = period === 'all' || formatMonthKey(x.date) === selectedMonth;
@@ -2343,56 +2367,102 @@
   }
 
   // 5C-1: Projeção de fluxo de caixa (3-6 meses, sem alterar o schema)
+  // Saldo base = soma dos saldos das contas (transferência sem destino sai da
+  // conta; entre contas é neutra). Cada compromisso entra uma única vez:
+  // pendentes e futuros marcados pagos no seu mês; fatura em aberto no mês do
+  // vencimento (vencida neste mês entra já no primeiro mês); pagamento de
+  // fatura agendado sai no mês do pagamento, sem descontar a fatura de novo.
   function projectCashflow(monthsAhead = 3) {
     const horizon = Math.min(12, Math.max(1, Number(monthsAhead) || 3));
     const todayStr = today();
     const currentMonth = todayStr.slice(0, 7);
-    const startBalance = r2(openingTotal() + sumPaid(data.tx.filter(x => x.date <= todayStr), 'income') - sumPaid(data.tx.filter(x => x.date <= todayStr), 'expense') - cardPaidTotal());
-    const overduePending = data.tx.filter(x => x.status === 'pending' && x.date < todayStr).reduce((acc, x) => acc + (x.type === 'income' ? Number(x.amount) : -Number(x.amount)), 0);
+    const accountNames = new Set((data.accounts || []).map(a => a.name));
+    const startBalance = r2((data.accounts || []).reduce((t, a) => t + accountBalance(a), 0));
+    // Efeito em caixa de um lançamento fora do saldo base. null = já contado
+    // em outro lugar (fatura) ou neutro (transferência entre contas).
+    const cashEffect = x => {
+      const v = Number(x.amount) || 0;
+      if (x.type === 'income') return v;
+      if (x.type === 'expense') return -v;
+      if (x.type === 'transfer') {
+        if (x.toCard) return x.status === 'pending' ? null : -v; // pendente: fatura conta; agendado: sai no pagamento
+        const fromKnown = accountNames.has(x.account);
+        const toKnown = x.toAccount && accountNames.has(x.toAccount);
+        if (fromKnown && toKnown) return null;
+        if (fromKnown) return -v;
+        if (toKnown) return v;
+        return null;
+      }
+      return null;
+    };
+    const overduePending = r2(data.tx
+      .filter(x => x.status === 'pending' && x.date < todayStr)
+      .reduce((acc, x) => acc + (cashEffect(x) || 0), 0));
     let running = r2(startBalance + overduePending);
     const projections = [];
     const [sy, sm] = currentMonth.split('-').map(Number);
     for (let i = 0; i < horizon; i++) {
       const dt = new Date(sy, sm - 1 + i, 1);
       const mk = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`;
-      const monthPending = data.tx.filter(x => x.status === 'pending' && x.date >= todayStr && formatMonthKey(x.date) === mk);
-      const inc = monthPending.filter(x => x.type === 'income').reduce((a, b) => a + Number(b.amount), 0);
-      const exp = monthPending.filter(x => x.type === 'expense').reduce((a, b) => a + Number(b.amount), 0);
-      // O fluxo é agrupado pelo mês do vencimento, não pelo mês de compras.
-      // Quando due <= close, a fatura que vence em `mk` é a do mês anterior.
+      // Pendentes do mês e futuros já marcados pagos/agendados (ainda não no saldo).
+      const monthFlow = data.tx
+        .filter(x => formatMonthKey(x.date) === mk && (x.status === 'pending' ? x.date >= todayStr : x.date > todayStr))
+        .reduce((acc, x) => acc + (cashEffect(x) || 0), 0);
+      // Fatura agrupada pelo mês do vencimento. Vencida dentro do mês corrente
+      // entra no primeiro mês; meses anteriores presumem-se quitados fora do app.
       const cardDue = (data.cards || []).reduce((sum, c) => {
         const dueDay = Number(c.due) || 1;
         const closeDay = Number(c.close) || 1;
         const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
         const due = dueDate(c, billKey);
-        if (due.slice(0, 7) !== mk || due < todayStr) return sum;
-        const bill = getCardBillCached(c.id, billKey);
-        const paid = cardCommittedTotal(c.id, billKey); // inclui pagamento agendado: não desconta duas vezes na projeção
-        return sum + Math.max(0, r2(bill - paid));
+        if (due.slice(0, 7) !== mk) return sum;
+        const bill = cardBill(c, billKey);
+        const committed = cardCommittedTotal(c.id, billKey); // pago + agendado
+        return sum + Math.max(0, r2(bill - committed));
       }, 0);
       const virtualRec = (data.recurring || []).filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth) && !(r.generated || []).includes(mk))
         .reduce((sum, r) => sum + (r.type === 'income' ? Number(r.amount) : -Number(r.amount)), 0);
-      running = r2(running + inc - exp - cardDue + virtualRec);
+      running = r2(running + monthFlow - cardDue + virtualRec);
       projections.push({ month: mk, projectedBalance: running, cardDue: r2(cardDue), virtualRec: r2(virtualRec) });
     }
-    return { startBalance, overduePending: r2(overduePending), projections };
+    return { startBalance, overduePending, projections };
   }
 
   // 5C-2: Utilitários de OFX/CSV (data sem fuso, deduplicação e prévia)
   function normalizeOfxDate(raw) {
     const m = String(raw || '').trim().match(/^(\d{4})(\d{2})(\d{2})/);
-    return m ? `${m[1]}-${m[2]}-${m[3]}` : '';
+    if (!m) return '';
+    const d = `${m[1]}-${m[2]}-${m[3]}`;
+    return isValidDate(d) ? d : '';
   }
   function classifyImportRow(row, existingTx = data.tx) {
     if (row.externalId && existingTx.some(t => t.externalId && t.externalId === row.externalId)) return 'duplicate';
-    const match = existingTx.find(t => t.status === 'pending' && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
+    // Concilia só com pendente da mesma direção: estorno (+) não quita despesa.
+    const wantType = Number(row.amount) >= 0 ? 'income' : 'expense';
+    const match = existingTx.find(t => t.status === 'pending' && (t.type === wantType || !t.type) && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
     if (match) return 'reconcile';
-    if (/fatura|pagamento\s+cartao|pgto\s+cartao/i.test(row.description || '')) return 'card_payment';
+    if (Number(row.amount) < 0 && /fatura|pagamento\s+cartao|pgto\s+cartao/i.test(row.description || '')) return 'card_payment';
     if (/transf/i.test(row.description || '')) return 'transfer';
     return 'new';
   }
+  // Classifica o lote inteiro: duplicidade dentro do próprio arquivo e cada
+  // pendente concilia no máximo uma linha.
+  function classifyImportBatch(rows, existingTx = data.tx) {
+    const seenExternal = new Set(existingTx.map(t => t.externalId).filter(Boolean));
+    const usedPending = new Set();
+    return rows.map(row => {
+      if (row.externalId && seenExternal.has(row.externalId)) return { classification: 'duplicate' };
+      if (row.externalId) seenExternal.add(row.externalId);
+      const wantType = Number(row.amount) >= 0 ? 'income' : 'expense';
+      const match = existingTx.find(t => !usedPending.has(t.id) && t.status === 'pending' && (t.type === wantType || !t.type) && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
+      if (match) { usedPending.add(match.id); return { classification: 'reconcile', reconcileId: match.id }; }
+      return { classification: classifyImportRow(row, []) };
+    });
+  }
+  const classifyImportRows = (rows, existingTx = data.tx) => classifyImportBatch(rows, existingTx).map(x => x.classification);
 
   function render() {
+    try { renderNav(); } catch {}
     fillAccountSelects();
     renderAccounts();
     const mLabel = formatMonthLabel(selectedMonth);
@@ -2400,13 +2470,10 @@
     const inc = sumPaid(m, 'income');
     const out = sumPaid(m, 'expense');
     // Saldo/acumulado: lançamentos futuros marcados como pagos ainda não aconteceram.
-    const cashTx = data.tx.filter(x => x.date <= today());
-    const cashI = sumPaid(cashTx, 'income');
-    const cashO = sumPaid(cashTx, 'expense');
     const accTx = allTxView().filter(x => x.date <= today());
     const allI = sumPaid(accTx, 'income');
     const allO = sumPaid(accTx, 'expense');
-    const bal = r2(cashI - cashO - cardPaidTotal() + openingTotal());
+    const bal = r2(data.accounts.reduce((t, a) => t + accountBalance(a), 0));
     const res = inc - out;
 
     $('monthTitle').textContent = mLabel;
@@ -2515,6 +2582,10 @@
   }
 
   $('txForm').onsubmit = async e => {
+    if (e.target.dataset.busy === '1') { e.preventDefault(); return; } e.target.dataset.busy = '1';
+    try { await txSubmit(e); } finally { e.target.dataset.busy = ''; }
+  };
+  async function txSubmit(e) {
     e.preventDefault();
     const amount = parseMoney($('txAmount').value);
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -2900,7 +2971,7 @@
       const from = x.startMonth < earliest ? earliest : x.startMonth;
       const until = x.endMonth && x.endMonth < horizon ? x.endMonth : horizon;
       for (let k = from; k <= until; k = addMonths(k, 1)) {
-        if (x.generated.includes(k)) continue;
+        if (x.generated.includes(k) || data.tx.some(t => t.recurringKey === x.id + '|' + k)) { if (!x.generated.includes(k)) x.generated.push(k); continue; }
         const [y, mo] = k.split('-').map(Number);
         const day = Math.min(Number(x.day) || 1, new Date(y, mo, 0).getDate());
         data.tx.push({
@@ -2977,6 +3048,10 @@
   };
   $('recForm').onsubmit = async e => {
     e.preventDefault();
+    if (e.target.dataset.busy === '1') return; e.target.dataset.busy = '1';
+    try { await recSubmit(e); } finally { e.target.dataset.busy = ''; }
+  };
+  async function recSubmit(e) {
     const amount = parseMoney($('recAmount').value);
     const description = $('recDesc').value.trim();
     const date = $('recDate').value;
@@ -3032,6 +3107,54 @@
     toast('Recorrência criada. Lançamentos gerados como pendentes.');
   };
 
+  // Pausar remove pendentes futuros já gerados (senão continuam a vencer);
+  // pendente vencido fica, pois já é compromisso em aberto.
+  function pauseRecurring(id) {
+    const x = data.recurring.find(i => i.id === id);
+    if (!x) return false;
+    x.active = false;
+    const t0 = today();
+    const removedMonths = new Set();
+    data.tx = data.tx.filter(t => {
+      const mine = t.status === 'pending' && String(t.recurringKey || '').startsWith(x.id + '|');
+      if (mine && t.date > t0) { removedMonths.add(t.recurringKey.split('|')[1]); return false; }
+      return true;
+    });
+    x.generated = (x.generated || []).filter(k => !removedMonths.has(k));
+    return true;
+  }
+  function reactivateRecurring(id) {
+    const x = data.recurring.find(i => i.id === id);
+    if (!x) return false;
+    x.active = true;
+    const cur = formatMonthKey(new Date());
+    if (x.startMonth < cur) x.startMonth = cur;
+    if (x.endMonth && x.endMonth < cur) x.endMonth = '';
+    generateRecurring();
+    return true;
+  }
+  // Reativar (pendente -> pago) pagamento de fatura não pode exceder a fatura:
+  // senão pagar de novo e reativar o antigo cobraria a fatura duas vezes.
+  function canToggleTx(tx) {
+    if (!tx || tx.status !== 'pending' || !tx.toCard || !tx.cardMonth) return true;
+    const card = data.cards.find(c => c.id === tx.toCard);
+    if (!card) return true;
+    const open = Math.max(0, r2(cardBill(card, tx.cardMonth) - cardCommittedTotal(tx.toCard, tx.cardMonth)));
+    return validateInvoicePayment(Number(tx.amount) || 0, open);
+  }
+
+  // Trava contra toque duplo: enquanto um formulário salva, outro submit do
+  // mesmo formulário é ignorado (era a origem da receita recorrente duplicada).
+  document.querySelectorAll('form').forEach(form => {
+    form.addEventListener('submit', () => {
+      if (form.dataset.saving === '1') return;
+      form.dataset.saving = '1';
+      const btn = form.querySelector('[type="submit"]');
+      if (btn) btn.disabled = true;
+      setTimeout(() => { form.dataset.saving = ''; if (btn) btn.disabled = false; }, 1200);
+    }, true);
+  });
+
   /* ===== Delegação de cliques globais ===== */
   document.addEventListener('click', async e => {
     // Navegação de mês
@@ -3047,6 +3170,10 @@
     const toggleTx = e.target.closest('[data-toggle-tx]');
     if (toggleTx) {
       const tx = data.tx.find(x => x.id === toggleTx.dataset.toggleTx);
+      if (tx && !canToggleTx(tx)) {
+        toast('Este pagamento excederia a fatura em aberto (ela já foi paga por outro lançamento). Exclua um dos pagamentos antes.', 'warn');
+        return;
+      }
       if (tx) {
         tx.status = tx.status === 'pending' ? 'paid' : 'pending';
         await save();
@@ -3097,10 +3224,7 @@
     if (togRec) {
       const x = data.recurring.find(i => i.id === togRec.dataset.toggleRec);
       if (x) {
-        x.active = x.active === false;
-        const cur = formatMonthKey(new Date());
-        if (x.active && x.startMonth < cur) x.startMonth = cur;
-        generateRecurring();
+        if (x.active === false) reactivateRecurring(x.id); else pauseRecurring(x.id);
         await save();
         render();
         toast(x.active ? 'Recorrência reativada.' : 'Recorrência pausada.');
@@ -3199,7 +3323,10 @@
   $('filterPeriod').onchange = render;
   $('repPeriod').onchange = render;
   $('repAccount').onchange = render;
-  $('search').oninput = render;
+  $('search').oninput = () => {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = setTimeout(render, 180);
+  };
 
   /* ===== Backup e Exportação CSV ===== */
   function download(name, content, type) {
@@ -3243,7 +3370,11 @@
       salt: b64(salt), iv: b64(iv), payload: b64(cipher) };
   }
   async function decryptBackup(obj, password) {
-    const kdfParams = obj.kdfParams || {}; const key = await deriveKey(password, unb64(obj.salt), Number(kdfParams.iterations) || 310000, kdfParams.hash || 'SHA-256');
+    const kdfParams = obj.kdfParams || {};
+    const iterations = Number(kdfParams.iterations) || 310000;
+    if (!Number.isInteger(iterations) || iterations < 100000 || iterations > 2000000) throw new Error('Parâmetros de criptografia inválidos.');
+    const hash = ['SHA-256', 'SHA-384', 'SHA-512'].includes(kdfParams.hash) ? kdfParams.hash : 'SHA-256';
+    const key = await deriveKey(password, unb64(obj.salt), iterations, hash);
     const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(obj.iv) }, key, unb64(obj.payload));
     return JSON.parse(new TextDecoder().decode(plain));
   }
@@ -3317,10 +3448,18 @@
         return m ? m[1].trim() : '';
       };
       const date = normalizeOfxDate(tag('DTPOSTED'));
-      const rawAmt = tag('TRNAMT').replace(',', '.');
+      // "-1,234.56" (US) e "-1234,56" (BR): o último separador é o decimal.
+      let rawAmt = tag('TRNAMT').trim();
+      if (rawAmt.includes(',') && rawAmt.includes('.')) {
+        rawAmt = rawAmt.lastIndexOf(',') > rawAmt.lastIndexOf('.')
+          ? rawAmt.replace(/\./g, '').replace(',', '.')
+          : rawAmt.replace(/,/g, '');
+      } else if (rawAmt.includes(',')) rawAmt = rawAmt.replace(',', '.');
       const amount = Number(rawAmt);
       const fitid = tag('FITID');
-      const desc = (tag('NAME') || tag('MEMO') || 'Lançamento OFX').slice(0, 120);
+      const decodeEntities = t => t.replace(/&(#\d+|amp|lt|gt|quot|apos);/gi, (m, e) =>
+        e[0] === '#' ? String.fromCharCode(Number(e.slice(1))) : ({ amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e.toLowerCase()] || m));
+      const desc = decodeEntities(tag('NAME') || tag('MEMO') || 'Lançamento OFX').slice(0, 120);
       if (date && Number.isFinite(amount) && amount !== 0) {
         rows.push({ date, amount: Math.round(amount * 100) / 100, description: desc, externalId: fitid });
       }
@@ -3329,26 +3468,56 @@
   }
 
   function parseCsvStatement(text) {
-    const lines = String(text || '').replace(/^\ufeff/, '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (lines.length < 2) return [];
-    const sep = lines[0].includes(';') ? ';' : ',';
-    const parseLine = l => l.split(sep).map(c => c.replace(/^"|"$/g, '').trim());
-    const header = parseLine(lines[0]).map(h => h.toLowerCase());
+    const raw = String(text || '').replace(/^\ufeff/, '');
+    if (!raw.trim()) return [];
+    const firstLine = raw.split(/\r?\n/)[0] || '';
+    const sep = (firstLine.match(/;/g) || []).length >= (firstLine.match(/,/g) || []).length && firstLine.includes(';') ? ';' : ',';
+    // Parser com aspas: separador e quebra de linha dentro de "…" não quebram a linha.
+    const records = [];
+    let field = '', record = [], inQuotes = false;
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (inQuotes) {
+        if (ch === '"') {
+          if (raw[i + 1] === '"') { field += '"'; i++; }
+          else inQuotes = false;
+        } else field += ch;
+      } else if (ch === '"') inQuotes = true;
+      else if (ch === sep) { record.push(field.trim()); field = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && raw[i + 1] === '\n') i++;
+        record.push(field.trim()); field = '';
+        if (record.some(c => c !== '')) records.push(record);
+        record = [];
+      } else field += ch;
+    }
+    record.push(field.trim());
+    if (record.some(c => c !== '')) records.push(record);
+    if (records.length < 2) return [];
+    const normHeader = h => h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const header = records[0].map(normHeader);
     const idxDate = header.findIndex(h => /data|date/.test(h));
     const idxDesc = header.findIndex(h => /descri|hist|memo|nome/.test(h));
     const idxAmt = header.findIndex(h => /valor|amount|quant/.test(h));
     if (idxDate < 0 || idxAmt < 0) return [];
     const rows = [];
-    lines.slice(1).forEach((line, i) => {
-      const cols = parseLine(line);
+    const occurrence = new Map();
+    records.slice(1).forEach(cols => {
       let d = cols[idxDate] || '';
-      const br = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
-      if (br) d = `${br[3]}-${br[2]}-${br[1]}`;
+      let m = d.match(/^(\d{2})\/(\d{2})\/(\d{4}|\d{2})$/);
+      if (m) d = `${m[3].length === 2 ? '20' + m[3] : m[3]}-${m[2]}-${m[1]}`;
+      else if ((m = d.match(/^(\d{2})-(\d{2})-(\d{4})$/))) d = `${m[3]}-${m[2]}-${m[1]}`;
+      else if ((m = d.match(/^(\d{4})\/(\d{2})\/(\d{2})$/))) d = `${m[1]}-${m[2]}-${m[3]}`;
       if (!isValidDate(d)) return;
       const amt = parseMoney(cols[idxAmt] || '');
       if (!Number.isFinite(amt) || amt === 0) return;
       const description = String((idxDesc >= 0 ? cols[idxDesc] : '') || 'Lançamento CSV').slice(0, 120);
-      const externalId = `csv-${d}-${amt.toFixed(2)}-${description.slice(0, 24)}-${i}`;
+      // ID estável entre exportações sobrepostas: depende do conteúdo e da
+      // ocorrência entre linhas idênticas, não da posição no arquivo.
+      const key = `${d}|${amt.toFixed(2)}|${description.toLowerCase()}`;
+      const occ = occurrence.get(key) || 0;
+      occurrence.set(key, occ + 1);
+      const externalId = `csv-${d}-${amt.toFixed(2)}-${description.slice(0, 24)}-${occ}`;
       rows.push({ date: d, amount: amt, description, externalId });
     });
     return rows;
@@ -3357,12 +3526,15 @@
   function openImportPreview(rows, fileName, origin) {
     pendingImportOrigin = origin;
     pendingImportFile = fileName;
-    pendingImportRows = rows.map(r => ({
+    const classified = classifyImportBatch(rows, data.tx);
+    pendingImportRows = rows.map((r, i) => ({
       ...r,
-      classification: classifyImportRow(r, data.tx),
-      selected: false
+      classification: classified[i].classification,
+      reconcileId: classified[i].reconcileId || null,
+      // Pgto. de fatura e transferência vêm desmarcados: importar como despesa
+      // duplicaria as parcelas já contadas. O usuário pode marcar se quiser.
+      selected: ['new', 'reconcile'].includes(classified[i].classification)
     }));
-    pendingImportRows.forEach(r => { r.selected = r.classification !== 'duplicate'; });
 
     const counts = pendingImportRows.reduce((acc, r) => {
       acc[r.classification] = (acc[r.classification] || 0) + 1;
@@ -3414,13 +3586,23 @@
   }
 
   window.undoImportBatch = batchId => {
+    const batchMeta = ((data.meta && data.meta.importBatches) || []).find(b => b.id === batchId);
+    const reconciledIds = new Set(((batchMeta && batchMeta.reconciled) || []).map(x => x.id));
     const affected = data.tx.filter(t => t.importBatch === batchId).length;
     if (!affected) { toast('Nenhum lançamento encontrado para este lote.', 'warn'); return; }
     confirmAction(
       'Desfazer lote de importação',
       `Remover os ${affected} lançamentos importados neste lote?`,
       async () => {
-        data.tx = data.tx.filter(t => t.importBatch !== batchId);
+        data.tx = data.tx.filter(t => {
+          if (t.importBatch !== batchId) return true;
+          if (reconciledIds.has(t.id)) {
+            t.status = 'pending';
+            delete t.externalId; delete t.origin; delete t.importBatch;
+            return true;
+          }
+          return false;
+        });
         if (data.meta && Array.isArray(data.meta.importBatches)) {
           data.meta.importBatches = data.meta.importBatches.filter(b => b.id !== batchId);
         }
@@ -3459,7 +3641,19 @@
       if (!chosen.length) { toast('Selecione ao menos uma linha para importar.', 'warn'); return; }
       const batchId = `imp-${Date.now().toString(36)}`;
       const account = $('importAccount').value || (data.accounts[0] && data.accounts[0].name) || 'Conta corrente';
+      const reconciled = [];
       chosen.forEach(r => {
+        if (r.classification === 'reconcile' && r.reconcileId) {
+          const target = data.tx.find(t => t.id === r.reconcileId && t.status === 'pending');
+          if (target) {
+            target.status = 'paid';
+            target.origin = pendingImportOrigin;
+            if (r.externalId) target.externalId = r.externalId;
+            target.importBatch = batchId;
+            reconciled.push({ id: target.id, prevStatus: 'pending' });
+            return;
+          }
+        }
         data.tx.push({
           id: uid(),
           type: r.amount >= 0 ? 'income' : 'expense',
@@ -3481,6 +3675,7 @@
         fileName: pendingImportFile,
         origin: pendingImportOrigin,
         count: chosen.length,
+        reconciled,
         createdAt: new Date().toISOString()
       });
       closeModal('importPreviewModal');
@@ -3557,7 +3752,8 @@
     normalizeData, validateBackup, chooseStored, accountBalance, reportTx, cardCharges, cardBill,
     cardPaidTotal, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
     accountDeleteMessage, getData: () => data, setData: d => normalizeData(d),
-    setSelectedMonth: k => { selectedMonth = k; }, renderMovements, projectCashflow, normalizeOfxDate, classifyImportRow };
+    setSelectedMonth: k => { selectedMonth = k; }, renderMovements, projectCashflow, normalizeOfxDate, classifyImportRow,
+    classifyImportRows, parseCsvStatement, parseOfxStatement, goalPlan, pauseRecurring, reactivateRecurring, canToggleTx };
 
   /* ===== Inicialização ===== */
   if (!window.__AUREON_TEST__) {

@@ -1,12 +1,15 @@
-// Aureon v12.7 — rede primeiro para index.html (com retorno offline) e cache isolado.
+// Aureon v12.7.6 — rede primeiro para index.html (com retorno offline) e cache isolado.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v12.7.5';
+const CACHE = 'aureon-v12.7.7';
 const ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
-      .then(cache => cache.addAll(ASSETS))
+      .then(async cache => {
+        await cache.add('./index.html');
+        await Promise.allSettled(ASSETS.filter(a => a !== './index.html').map(a => cache.add(a)));
+      })
       .then(() => self.skipWaiting())
   );
 });
@@ -52,8 +55,10 @@ self.addEventListener('fetch', event => {
         const response = await fetchWithTimeout(request, 4000);
         if (response && response.ok && response.type !== 'opaque') {
           await cache.put('./index.html', response.clone());
+          return response;
         }
-        return response;
+        const cached = await cache.match('./index.html');
+        return cached || response;
       } catch {
         const cached = await cache.match('./index.html') || await cache.match(request);
         if (cached) return cached;
