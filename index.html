@@ -366,7 +366,7 @@
       </div>
     </div>
     <span class="actions">
-      <button class="btn small" type="button" id="installBtn" hidden>Instalar app</button>
+      <button class="btn small" type="button" id="installBtn">Instalar app</button>
       <button class="btn small" type="button" id="themeBtn" aria-label="Alternar tema">☀ Tema</button>
       <span class="tag" id="storageStatus">● Iniciando...</span>
     </span>
@@ -3618,12 +3618,22 @@
       if (ib) ib.hidden = false;
     });
     const ib = document.getElementById('installBtn');
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches && ib) ib.hidden = true;
+    window.addEventListener('appinstalled', () => { if (ib) ib.hidden = true; deferredInstall = null; });
     if (ib) ib.onclick = async () => {
-      if (!deferredInstall) return;
-      deferredInstall.prompt();
-      await deferredInstall.userChoice.catch(() => {});
-      deferredInstall = null;
-      ib.hidden = true;
+      if (deferredInstall) {
+        try {
+          deferredInstall.prompt();
+          const choice = await deferredInstall.userChoice.catch(() => null);
+          deferredInstall = null;
+          if (choice && choice.outcome === 'accepted') ib.hidden = true;
+          return;
+        } catch { deferredInstall = null; }
+      }
+      // Sem prompt nativo (navegador interno, Samsung Internet, prompt já dispensado):
+      // orienta o caminho manual em vez de não fazer nada.
+      const msg = 'Para instalar: abra este endereço no Chrome, toque no menu ⋮ e escolha "Instalar app" (ou "Adicionar à tela inicial"). Se você já instalou antes, o Aureon já está na sua tela inicial.';
+      if (typeof toast === 'function') toast(msg); else alert(msg);
     };
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
