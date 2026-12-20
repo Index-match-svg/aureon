@@ -3628,16 +3628,30 @@
       if (deferredInstall) {
         try {
           deferredInstall.prompt();
-          const choice = await deferredInstall.userChoice.catch(() => null);
+          const choice = await Promise.race([deferredInstall.userChoice.catch(() => null), new Promise(r => setTimeout(() => r('timeout'), 1500))]);
           deferredInstall = null;
-          if (choice && choice.outcome === 'accepted') ib.hidden = true;
-          return;
+          if (choice && choice.outcome === 'accepted') { ib.hidden = true; return; }
+          if (choice && choice.outcome === 'dismissed') return;
         } catch { deferredInstall = null; }
       }
       // Sem prompt nativo (navegador interno, Samsung Internet, prompt já dispensado):
       // orienta o caminho manual em vez de não fazer nada.
       const msg = 'Para instalar: abra este endereço no Chrome, toque no menu ⋮ e escolha "Instalar app" (ou "Adicionar à tela inicial"). Se você já instalou antes, o Aureon já está na sua tela inicial.';
-      if (typeof toast === 'function') toast(msg); else alert(msg);
+      let box = document.getElementById('installHelp');
+      if (!box) {
+        box = document.createElement('div');
+        box.id = 'installHelp';
+        box.setAttribute('role', 'dialog');
+        box.style.cssText = 'position:fixed;inset:auto 16px 24px 16px;z-index:9999;background:var(--panel,#17171D);color:var(--text,#EDEAE4);border:1px solid var(--accent,#B69A70);border-radius:10px;padding:16px 18px;font-size:14px;line-height:1.55;box-shadow:0 12px 40px rgba(0,0,0,.45)';
+        document.body.appendChild(box);
+      }
+      box.innerHTML = '<strong style="letter-spacing:.14em;text-transform:uppercase;font-size:11px;color:var(--accent,#B69A70)">Instalar o Aureon</strong><p style="margin:8px 0 12px">' + msg + '</p>';
+      const close = document.createElement('button');
+      close.type = 'button'; close.textContent = 'Entendi';
+      close.style.cssText = 'background:var(--accent,#B69A70);color:#111318;border:none;border-radius:6px;padding:9px 18px;font-weight:650;cursor:pointer';
+      close.onclick = () => box.remove();
+      box.appendChild(close);
+      box.hidden = false;
     };
     if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
       navigator.serviceWorker.register('sw.js').catch(() => {});

@@ -1,6 +1,6 @@
 // Aureon v12.7 — rede primeiro para index.html (com retorno offline) e cache isolado.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v12.7.4';
+const CACHE = 'aureon-v12.7.5';
 const ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
