@@ -1,7 +1,8 @@
-// Aureon v12.9 — rede primeiro para index.html (com retorno offline) e cache isolado.
+// Aureon v13.3.0 — rede primeiro para as páginas HTML (com retorno offline) e cache isolado.
+// Cada página tem sua própria chave de cache: recuperacao.html nunca sobrescreve o index.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v13.0.0';
-const ASSETS = ['./index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'aureon-v13.3.0';
+const ASSETS = ['./index.html', './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -46,7 +47,9 @@ self.addEventListener('fetch', event => {
   const scopeUrl = new URL(self.registration.scope);
   if (requestUrl.origin !== scopeUrl.origin || !requestUrl.pathname.startsWith(scopeUrl.pathname)) return;
 
-  const isHtmlNav = request.mode === 'navigate' || requestUrl.pathname.endsWith('/index.html');
+  const isRecovery = requestUrl.pathname.endsWith('/recuperacao.html');
+  const isHtmlNav = request.mode === 'navigate' || requestUrl.pathname.endsWith('/index.html') || isRecovery;
+  const htmlKey = isRecovery ? './recuperacao.html' : './index.html';
 
   if (isHtmlNav) {
     event.respondWith((async () => {
@@ -54,13 +57,13 @@ self.addEventListener('fetch', event => {
       try {
         const response = await fetchWithTimeout(request, 4000);
         if (response && response.ok && response.type !== 'opaque') {
-          await cache.put('./index.html', response.clone());
+          await cache.put(htmlKey, response.clone());
           return response;
         }
-        const cached = await cache.match('./index.html');
+        const cached = await cache.match(htmlKey);
         return cached || response;
       } catch {
-        const cached = await cache.match('./index.html') || await cache.match(request);
+        const cached = await cache.match(htmlKey) || await cache.match(request);
         if (cached) return cached;
         return new Response('Recurso indisponível offline.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
       }

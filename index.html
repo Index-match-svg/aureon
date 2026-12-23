@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Aureon v13.0.0 (mescla v12.9 + v13.0.0): refinamento de limite/faturas pagas, preservação de dia em recorrências, ordenação determinística, sincronização persistente e exportação aprimorada. -->
+<!-- Aureon v13.3.0 (Fase 3.3 Uso diário): lançamento rápido (botão flutuante, modelos e repetir último), alertas de vencimento dentro do app e projeção de fatura futura por cartão (3 meses) ligada à projeção de fluxo. Schema 5 inalterado; modelos são coleção opcional nova (backup antigo abre sem migração). -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -305,6 +305,15 @@
   .toast.warn { border-left-color: var(--gold); }
   @keyframes toastIn { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: translateX(0); } }
 
+  /* Fase 3.3: lançamento rápido, modelos e alertas */
+  .fab { position: fixed; right: 18px; bottom: 22px; z-index: 15; border-radius: 999px; padding: 14px 20px; font-weight: 750; box-shadow: 0 10px 28px rgba(0,0,0,.45); }
+  @media (max-width: 720px) { .fab { bottom: calc(84px + env(safe-area-inset-bottom)); right: 14px; } }
+  .chip-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; }
+  .alert-item { border-left: 3px solid var(--gold); padding-left: 12px; }
+  .alert-item.overdue { border-left-color: var(--red); }
+  .forecast-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-top: 10px; }
+
   /* Bottom Navigation (Mobile) */
   .bottom { display: none; }
 
@@ -398,9 +407,18 @@
         </div>
       </div>
       <div class="actions">
+        <button class="btn" type="button" onclick="openRepeatLast()" title="Abrir um novo lançamento igual ao último">↻ Repetir último</button>
         <button class="btn" type="button" onclick="openTx('expense')">− Despesa</button>
         <button class="btn primary" type="button" onclick="openTx('income')">＋ Receita</button>
       </div>
+    </div>
+
+    <div class="card" id="dueAlertsCard" style="margin-bottom:12px">
+      <div class="row">
+        <strong>Vencimentos</strong>
+        <span class="tag" id="dueAlertsTag">próximos 7 dias</span>
+      </div>
+      <div id="dueAlerts" class="list"></div>
     </div>
 
     <div class="grid">
@@ -485,6 +503,13 @@
       </div>
       <div id="accountList" class="list"></div>
     </div>
+    <div class="card" style="margin-bottom:12px">
+      <div class="row">
+        <strong>Modelos de lançamento</strong>
+        <span class="small muted">Um toque preenche o formulário</span>
+      </div>
+      <div id="templateList" class="list"></div>
+    </div>
     <div class="card">
       <div class="formgrid movement-filters">
         <label>Tipo
@@ -553,6 +578,14 @@
       </div>
     </div>
     <div id="cardList" class="grid-auto"></div>
+    <div class="card" style="margin-top:12px">
+      <div class="row">
+        <strong>Faturas futuras por cartão</strong>
+        <span class="tag">próximos 3 meses</span>
+      </div>
+      <p class="muted small" style="margin:6px 0 0">Só parcelas já registradas. O valor em aberto é o mesmo que entra na projeção de fluxo (Relatórios), no mês do vencimento — sem dupla contagem.</p>
+      <div id="cardForecast"></div>
+    </div>
     <div class="card" style="margin-top:12px">
       <div class="row">
         <strong>Compras e parcelas</strong>
@@ -727,14 +760,45 @@
         <div id="importBatchList" style="margin-top:12px"></div>
       </div>
       <div class="card">
+        <strong>Confiança de dados</strong>
+        <p class="muted small" id="integrityStatus">Integridade: verificando ao abrir…</p>
+        <p class="muted small">Snapshot automático local uma vez por dia (últimos 7 guardados neste aparelho, fora do backup JSON). Restaurar um snapshot ou desfazer uma operação também fica registrado no diário, então dá para voltar atrás.</p>
+        <div class="actions" style="margin:10px 0">
+          <button class="btn" type="button" onclick="createSnapshotNow()">Criar snapshot agora</button>
+        </div>
+        <div id="snapshotList" class="list"></div>
+        <div style="height:14px"></div>
+        <strong>Diário de operações destrutivas</strong>
+        <p class="muted small">Exclusões e edições destrutivas guardam o estado anterior (últimas 10). Desfazer restaura esse estado como uma nova revisão — nada é apagado do histórico sem registro.</p>
+        <div id="journalList" class="list"></div>
+        <div style="height:14px"></div>
+        <strong>Testar meu backup</strong>
+        <p class="muted small">Valida um arquivo de backup (JSON ou criptografado, usando a senha acima) sem tocar nos dados atuais: estrutura, schema, IDs, integridade e contagens.</p>
+        <label style="margin-top:8px">Arquivo de backup para testar
+          <input class="field" type="file" id="testBackupFile" accept=".json,.aureon,application/json">
+        </label>
+        <p class="muted small" id="testBackupResult" role="status"></p>
+      </div>
+      <div class="card">
         <strong>Privacidade e armazenamento</strong>
-        <p class="muted small">Sem conta, servidor ou envio automático. Os registros ficam espelhados no IndexedDB e no localStorage do navegador; ao abrir, vale a cópia mais recente.</p>
+        <p class="muted small">Sem conta, servidor ou envio automático. O IndexedDB é a fonte única dos dados; o localStorage guarda apenas um cache carimbado com a revisão (ou vira a fonte somente se o IndexedDB estiver indisponível).</p>
+        <p class="muted small" id="appVersionLine">Aureon v13.3.0 · schema 5</p>
         <div class="hint">Importante: limpar os dados do navegador pode apagar os registros. Faça backups periódicos.</div>
+        <div style="height:14px"></div>
+        <strong>Recuperação</strong>
+        <p class="muted small">Se algo parecer errado, baixe os dados crus exatamente como estão gravados neste aparelho (IndexedDB + localStorage, sem alterar nada) e guarde o arquivo. Se um dia o app não abrir, a página <b>recuperacao.html</b> (no mesmo endereço do Aureon) faz essa mesma exportação sem depender do app.</p>
+        <div class="actions" style="margin-top:10px">
+          <button class="btn" type="button" onclick="exportRawData()">Baixar dados crus</button>
+          <a class="btn" href="recuperacao.html" style="text-decoration:none">Abrir página de recuperação</a>
+        </div>
+        <p class="muted small" id="rawExportStatus" role="status"></p>
         <button class="btn danger" style="margin-top:14px" type="button" onclick="askClearAll()">Apagar todos os dados</button>
       </div>
     </div>
   </section>
 </div>
+
+<button type="button" class="btn primary fab" id="quickFab" onclick="openTx('expense')" aria-label="Lançamento rápido de despesa">＋ Lançar</button>
 
 <!-- Navegação Mobile -->
 <nav class="bottom" id="bottom" aria-label="Navegação móvel"></nav>
@@ -748,6 +812,10 @@
     <div class="row" style="margin-bottom:14px">
       <h2 id="txTitle">Novo lançamento</h2>
       <button type="button" class="btn icon" onclick="closeModal('txModal')" aria-label="Fechar">✕</button>
+    </div>
+    <div id="txTemplateRow" style="margin-bottom:12px">
+      <span class="small muted">Modelos:</span>
+      <div class="chip-row" id="txTemplateChips"></div>
     </div>
     <div class="formgrid">
       <label>Tipo
@@ -785,6 +853,9 @@
         </select>
       </label>
     </div>
+    <label style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      <input type="checkbox" id="txSaveTemplate"> Salvar também como modelo (reutilizável em um toque)
+    </label>
     <div class="actions" style="margin-top:16px">
       <button class="btn primary" type="submit" style="flex:1" id="txSubmitBtn">Salvar lançamento</button>
       <button type="button" class="btn" onclick="closeModal('txModal')">Cancelar</button>
@@ -1191,16 +1262,27 @@
   }
 
   /* ===== Notificações Toast ===== */
-  function toast(message, type = 'ok') {
+  function toast(message, type = 'ok', actionLabel = '', actionFn = null) {
     const el = document.createElement('div');
     el.className = 'toast' + (type === 'error' ? ' error' : type === 'warn' ? ' warn' : '');
-    el.textContent = message;
+    const span = document.createElement('span');
+    span.textContent = message;
+    el.appendChild(span);
+    if (actionLabel && typeof actionFn === 'function') {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn small';
+      btn.style.marginLeft = '10px';
+      btn.textContent = actionLabel;
+      btn.onclick = () => { el.remove(); actionFn(); };
+      el.appendChild(btn);
+    }
     $('toastWrap').appendChild(el);
     setTimeout(() => {
       el.style.opacity = '0';
       el.style.transition = 'opacity .25s';
       setTimeout(() => el.remove(), 260);
-    }, 3200);
+    }, actionLabel ? 9000 : 3200);
   }
 
   /* ===== Estado da Aplicação ===== */
@@ -1224,7 +1306,7 @@
   const defaultAccounts = () => ['Conta corrente', 'Dinheiro'].map(n => ({ name: n, opening: 0 }));
   let db = null;
   let useLocalStorage = false;
-  let data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], budgets: {}, accounts: defaultAccounts(), meta: {} };
+  let data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {} };
   let activePage = 'dashboard';
   let selectedMonth = formatMonthKey(new Date());
   let editingId = null;
@@ -1241,6 +1323,8 @@
   let loadFailed = false;
   let baseRevision = 0;
   const SCHEMA = 5;
+  const APP_VERSION = '13.3.0'; // Fase 3.3: carimbada em meta.appVersion a cada salvamento
+  let loadedAppVersion = ''; // versão que gravou os dados lidos ao abrir ('' = anterior ao carimbo)
   let movementLimit = 100;
   let searchDebounceTimer = null;
 
@@ -1305,6 +1389,280 @@
     return count(fromLocal) > count(fromDB) ? fromLocal : fromDB;
   }
 
+  /* ===== Fase 3.1: Confiança de dados =====
+     A1 IndexedDB é a fonte única; localStorage é cache carimbado (cacheRevision)
+        ou fonte primária apenas quando o IndexedDB está indisponível.
+     A2 Diário das últimas 10 operações destrutivas, com desfazer.
+     A3 Snapshots locais rotativos (7), um automático por dia + manuais.
+     A4 Integridade: soma de controle por coleção gravada a cada salvamento
+        e verificada ao abrir; divergência avisa e oferece snapshot/diário.
+     A5 Testar backup sem tocar nos dados atuais.
+     Diário e snapshots vivem em registros próprios (IndexedDB) ou chaves
+     próprias (fallback), nunca dentro do backup JSON. */
+  const JOURNAL_KEY = STORAGE_KEY + '_journal';
+  const SNAPSHOTS_KEY = STORAGE_KEY + '_snapshots';
+  const JOURNAL_MAX = 10;
+  const SNAPSHOTS_MAX = 7;
+  let journalList = [];
+  let snapshotList = [];
+  let integrityReport = { ok: null, divergent: [], checkedAt: '' };
+  let storageMigrated = false;
+  const cloneData = o => JSON.parse(JSON.stringify(o));
+
+  // Escolha da fonte primária. Cache carimbado nunca vence o IndexedDB;
+  // cópia legada (espelho pré-v13.1) e cópia primária de fallback (gravada
+  // enquanto o IndexedDB estava fora) ainda podem vencer uma única vez,
+  // na migração, para nenhum dado recente se perder.
+  function choosePrimary(fromDB, fromLocal, dbAvailable) {
+    const rev = o => Number(o && o.meta && o.meta.revision) || 0;
+    if (!dbAvailable) return { chosen: fromLocal || null, source: fromLocal ? 'localstorage' : 'none', migrated: false };
+    if (!fromDB && !fromLocal) return { chosen: null, source: 'none', migrated: false };
+    if (!fromDB) return { chosen: fromLocal, source: 'localstorage', migrated: true };
+    if (!fromLocal) return { chosen: fromDB, source: 'indexeddb', migrated: false };
+    const localPrimary = fromLocal.meta && fromLocal.meta.storagePrimary;
+    if (localPrimary === 'localstorage' && rev(fromLocal) > rev(fromDB)) {
+      return { chosen: fromLocal, source: 'localstorage', migrated: true };
+    }
+    const dbPrimary = fromDB.meta && fromDB.meta.storagePrimary;
+    if (dbPrimary === 'indexeddb' || localPrimary === 'indexeddb') {
+      return { chosen: fromDB, source: 'indexeddb', migrated: false };
+    }
+    const legacy = chooseStored(fromDB, fromLocal);
+    return { chosen: legacy, source: legacy === fromLocal ? 'localstorage' : 'indexeddb', migrated: true };
+  }
+
+  // Soma de controle estável por coleção (cyrb53 sobre JSON com chaves ordenadas).
+  function stableStringify(v) {
+    if (v === undefined) return undefined;
+    if (v === null || typeof v !== 'object') return JSON.stringify(v);
+    if (Array.isArray(v)) return '[' + v.map(x => stableStringify(x) ?? 'null').join(',') + ']';
+    const parts = Object.keys(v).sort()
+      .map(k => { const s = stableStringify(v[k]); return s === undefined ? null : JSON.stringify(k) + ':' + s; })
+      .filter(Boolean);
+    return '{' + parts.join(',') + '}';
+  }
+  function checksum(str) {
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < str.length; i++) {
+      const ch = str.charCodeAt(i);
+      h1 = Math.imul(h1 ^ ch, 2654435761);
+      h2 = Math.imul(h2 ^ ch, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+  }
+  const INTEGRITY_COLLECTIONS = ['tx', 'goals', 'cards', 'purchases', 'recurring', 'templates', 'accounts', 'budgets'];
+  function integrityOf(obj) {
+    const out = {};
+    INTEGRITY_COLLECTIONS.forEach(k => { out[k] = checksum(stableStringify((obj && obj[k]) ?? (k === 'budgets' ? {} : []))); });
+    return out;
+  }
+  function verifyIntegrity(obj) {
+    const stored = obj && obj.meta && obj.meta.integrity;
+    if (!stored || typeof stored !== 'object') return { ok: null, divergent: [] };
+    const now = integrityOf(obj);
+    // Coleção nova (ex.: templates na v13.3) não existe na soma antiga: ausência não é divergência.
+    const divergent = INTEGRITY_COLLECTIONS.filter(k => k in stored && stored[k] !== now[k]);
+    return { ok: divergent.length === 0, divergent };
+  }
+
+  function idbRecord(mode, fn) {
+    return new Promise((resolve, reject) => {
+      try {
+        const t = db.transaction('app', mode);
+        const req = fn(t.objectStore('app'));
+        let result;
+        if (req) { req.onsuccess = () => { result = req.result; }; req.onerror = () => reject(req.error || new Error('IndexedDB')); }
+        t.oncomplete = () => resolve(result);
+        t.onerror = () => reject(t.error || new Error('IndexedDB'));
+        t.onabort = () => reject(t.error || new Error('IndexedDB abortado'));
+      } catch (e) { reject(e); }
+    });
+  }
+  const useIDB = () => !!(db && !useLocalStorage);
+
+  async function refreshTrustLists() {
+    try {
+      if (useIDB()) {
+        const all = await idbRecord('readonly', store => store.getAll()) || [];
+        const journal = all.find(r => r && r.id === 'journal');
+        journalList = journal && Array.isArray(journal.entries) ? journal.entries : [];
+        snapshotList = all.filter(r => r && String(r.id).startsWith('snapshot:'))
+          .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+      } else {
+        journalList = JSON.parse(localStorage.getItem(JOURNAL_KEY) || '[]');
+        snapshotList = JSON.parse(localStorage.getItem(SNAPSHOTS_KEY) || '[]');
+        if (!Array.isArray(journalList)) journalList = [];
+        if (!Array.isArray(snapshotList)) snapshotList = [];
+      }
+    } catch { journalList = journalList || []; snapshotList = snapshotList || []; }
+  }
+
+  async function persistJournal() {
+    if (useIDB()) { await idbRecord('readwrite', store => store.put({ id: 'journal', entries: journalList })); return; }
+    // Fallback: se faltar espaço, descarta as entradas mais antigas até caber.
+    for (;;) {
+      try { localStorage.setItem(JOURNAL_KEY, JSON.stringify(journalList)); return; }
+      catch (e) { if (journalList.length <= 1) throw e; journalList = journalList.slice(0, -1); }
+    }
+  }
+  async function persistSnapshots(pruned = []) {
+    if (useIDB()) {
+      for (const snap of snapshotList) await idbRecord('readwrite', store => store.put(snap));
+      for (const snap of pruned) await idbRecord('readwrite', store => store.delete(snap.id));
+      return;
+    }
+    for (;;) {
+      try { localStorage.setItem(SNAPSHOTS_KEY, JSON.stringify(snapshotList)); return; }
+      catch (e) { if (snapshotList.length <= 1) throw e; snapshotList = snapshotList.slice(0, -1); }
+    }
+  }
+
+  // Registra o estado ANTES de uma operação destrutiva. Se o diário não puder
+  // ser gravado, avisa mas não trava o usuário: a confirmação já foi dada.
+  async function journalBefore(label) {
+    const entry = { id: uid(), at: new Date().toISOString(), label, revision: baseRevision, before: cloneData(data) };
+    journalList = [entry, ...journalList].slice(0, JOURNAL_MAX);
+    try { await persistJournal(); }
+    catch { toast('Não foi possível gravar o diário de desfazer neste aparelho.', 'warn'); }
+    renderDataTrust();
+    return entry;
+  }
+  function undoToast(message, entry) {
+    toast(message, 'ok', 'Desfazer', () => { undoJournal(entry && entry.id, false); });
+  }
+
+  async function undoJournal(id, confirmFirst = true) {
+    const entry = journalList.find(x => x.id === id) || journalList[0];
+    if (!entry) { toast('Nada para desfazer.', 'warn'); return; }
+    const run = async () => {
+      await journalBefore('Antes de desfazer: ' + entry.label);
+      journalList = journalList.filter(x => x.id !== entry.id);
+      try { await persistJournal(); } catch {}
+      normalizeData(cloneData(entry.before));
+      loadFailed = false;
+      await save();
+      render();
+      toast('Desfeito: ' + entry.label + '.');
+    };
+    if (confirmFirst) {
+      confirmAction('Desfazer operação', `Restaurar o estado anterior a "${entry.label}" (${new Date(entry.at).toLocaleString('pt-BR')})? O estado atual também entra no diário, então dá para voltar.`, run);
+    } else {
+      try { await run(); } catch { toast('Não foi possível desfazer. Recarregue a página.', 'error'); }
+    }
+  }
+  window.undoJournal = id => undoJournal(id, true);
+
+  function recordCount(o) {
+    return ['tx', 'goals', 'cards', 'purchases', 'recurring']
+      .reduce((a, k) => a + (o && Array.isArray(o[k]) ? o[k].length : 0), 0);
+  }
+  async function createSnapshot(kind) {
+    if (kind === 'daily' && snapshotList.some(x => x.kind === 'daily' && x.day === today())) return null;
+    const snap = {
+      id: 'snapshot:' + (kind === 'daily' ? today() : uid()),
+      kind, day: today(), at: new Date().toISOString(), revision: baseRevision,
+      data: cloneData(data)
+    };
+    snapshotList = [snap, ...snapshotList.filter(x => x.id !== snap.id)]
+      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
+    const pruned = snapshotList.slice(SNAPSHOTS_MAX);
+    snapshotList = snapshotList.slice(0, SNAPSHOTS_MAX);
+    await persistSnapshots(pruned);
+    renderDataTrust();
+    return snap;
+  }
+  window.createSnapshotNow = async () => {
+    try {
+      const snap = await createSnapshot('manual');
+      toast(snap ? 'Snapshot criado (' + recordCount(snap.data) + ' registros).' : 'Snapshot de hoje já existe.');
+    } catch { toast('Não foi possível criar o snapshot (espaço de armazenamento?).', 'error'); }
+  };
+  async function ensureDailySnapshot() {
+    if (loadFailed) return;
+    if (baseRevision <= 0 && recordCount(data) === 0) return;
+    try { await createSnapshot('daily'); } catch {}
+  }
+  window.restoreSnapshot = id => {
+    const snap = snapshotList.find(x => x.id === id);
+    if (!snap) { toast('Snapshot não encontrado.', 'warn'); return; }
+    confirmAction('Restaurar snapshot',
+      `Restaurar o snapshot de ${new Date(snap.at).toLocaleString('pt-BR')} (${recordCount(snap.data)} registros, revisão ${snap.revision})? Os dados atuais entram no diário antes, então dá para desfazer.`,
+      async () => {
+        await journalBefore('Restaurar snapshot de ' + snap.day);
+        normalizeData(cloneData(snap.data));
+        loadFailed = false;
+        await save();
+        render();
+        toast('Snapshot restaurado.');
+      });
+  };
+
+  // A5: valida e resume um backup numa cópia isolada; dados atuais intactos.
+  function summarizeBackup(d) {
+    const errors = validateBackup(d);
+    if (errors.length) return { ok: false, errors };
+    const integrity = verifyIntegrity(d);
+    const previousData = data;
+    const previousDropped = lastDropped;
+    try {
+      normalizeData(cloneData(d));
+      const cents = type => data.tx
+        .filter(x => x.type === type && x.status !== 'pending')
+        .reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0);
+      return {
+        ok: true, errors: [], integrity,
+        schema: Number(d.schema) || 0,
+        updatedAt: (d.meta && d.meta.updatedAt) || '',
+        counts: {
+          tx: data.tx.length, goals: data.goals.length, cards: data.cards.length,
+          purchases: data.purchases.length, recurring: data.recurring.length, accounts: data.accounts.length, templates: data.templates.length
+        },
+        quarantined: lastDropped,
+        incomeCents: cents('income'), expenseCents: cents('expense')
+      };
+    } finally {
+      data = previousData;
+      lastDropped = previousDropped;
+    }
+  }
+
+  function renderDataTrust() {
+    const status = $('integrityStatus');
+    if (status) {
+      const primary = useIDB() ? 'IndexedDB (fonte única; localStorage é cache carimbado)' : 'localStorage (fallback; IndexedDB indisponível)';
+      const integrity = integrityReport.ok === null
+        ? 'sem soma de controle anterior (será gravada no próximo salvamento)'
+        : integrityReport.ok ? '✓ íntegra na abertura' : '⚠ divergência em: ' + integrityReport.divergent.join(', ') + ' — restaure um snapshot ou confira o diário abaixo';
+      status.textContent = `Armazenamento: ${primary}. Integridade: ${integrity}.`;
+    }
+    const snaps = $('snapshotList');
+    if (snaps) {
+      snaps.innerHTML = snapshotList.length ? snapshotList.map(x => `
+        <div class="item">
+          <div class="item-info">
+            <strong>${x.kind === 'daily' ? 'Snapshot diário' : 'Snapshot manual'} · ${esc(new Date(x.at).toLocaleString('pt-BR'))}</strong>
+            <small>${recordCount(x.data)} registros · revisão ${Number(x.revision) || 0}</small>
+          </div>
+          <button type="button" class="btn small" onclick="restoreSnapshot('${esc(x.id)}')">Restaurar</button>
+        </div>`).join('')
+        : '<div class="empty">Nenhum snapshot ainda. O primeiro é criado automaticamente ao abrir o app com dados.</div>';
+    }
+    const journal = $('journalList');
+    if (journal) {
+      journal.innerHTML = journalList.length ? journalList.map(x => `
+        <div class="item">
+          <div class="item-info">
+            <strong>${esc(x.label)}</strong>
+            <small>${esc(new Date(x.at).toLocaleString('pt-BR'))} · estado anterior com ${recordCount(x.before)} registros</small>
+          </div>
+          <button type="button" class="btn small" onclick="undoJournal('${esc(x.id)}')">Desfazer</button>
+        </div>`).join('')
+        : '<div class="empty">Nenhuma operação destrutiva registrada.</div>';
+    }
+  }
+
   let saveQueue = Promise.resolve();
   function save() {
     // Salvamentos em fila: dois toques rápidos não disputam a mesma revisão
@@ -1320,8 +1678,11 @@
     }
     const expectedRevision = baseRevision;
     const nextRevision = expectedRevision + 1;
-    data.meta = { ...(data.meta || {}), updatedAt: new Date().toISOString(), revision: nextRevision };
+    data.meta = { ...(data.meta || {}), updatedAt: new Date().toISOString(), revision: nextRevision, appVersion: APP_VERSION };
     data.schema = SCHEMA;
+    data.meta.integrity = integrityOf(data);
+    delete data.meta.cacheRevision;
+    delete data.meta.cacheAt;
 
     // IndexedDB faz a comparação e a gravação na mesma transação, evitando que
     // uma aba sobrescreva silenciosamente uma versão mais recente de outra.
@@ -1343,18 +1704,21 @@
               try { t.abort(); } catch {}
               return;
             }
+            data.meta.storagePrimary = 'indexeddb';
             store.put({ id: 'main', ...data });
           };
           request.onerror = () => { transactionError = request.error || new Error('Falha ao verificar a versão salva.'); };
           t.oncomplete = () => {
             baseRevision = nextRevision;
+            integrityReport = { ok: true, divergent: [], checkedAt: new Date().toISOString() };
             let localWarning = false;
             try {
-              const rawLocal = localStorage.getItem(STORAGE_KEY);
-              const parsedLocal = rawLocal ? JSON.parse(rawLocal) : null;
-              const localRev = Number(parsedLocal && parsedLocal.meta && parsedLocal.meta.revision) || 0;
-              if (localRev <= nextRevision) localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+              // Cache carimbado: nunca é fonte concorrente do IndexedDB.
+              const cache = cloneData(data);
+              cache.meta = { ...cache.meta, storagePrimary: 'indexeddb', cacheRevision: nextRevision, cacheAt: new Date().toISOString() };
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(cache));
             } catch { localWarning = true; }
+            ensureDailySnapshot();
             notifyOthers();
             if (localWarning) toast('Dados salvos no IndexedDB; a cópia alternativa não pôde ser atualizada.', 'warn');
             resolve();
@@ -1379,8 +1743,11 @@
       const current = raw ? JSON.parse(raw) : null;
       const currentRevision = Number(current && current.meta && current.meta.revision) || 0;
       if (currentRevision > expectedRevision) throw new Error('Outra aba salvou dados mais recentes. Atualize a tela antes de continuar.');
+      data.meta.storagePrimary = 'localstorage';
       localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
       baseRevision = nextRevision;
+      integrityReport = { ok: true, divergent: [], checkedAt: new Date().toISOString() };
+      ensureDailySnapshot();
       notifyOthers();
       return Promise.resolve();
     } catch (error) {
@@ -1403,8 +1770,17 @@
         } catch (e) { dbError = true; resolve(null); }
       });
     }
-    const chosen = chooseStored(fromDB, fromLocal);
-    if (chosen) { normalizeData(chosen); baseRevision = Number(data.meta && data.meta.revision) || 0; loadFailed = false; return; }
+    const pick = choosePrimary(fromDB, fromLocal, !!(db && !useLocalStorage));
+    const chosen = pick.chosen;
+    storageMigrated = pick.migrated;
+    if (chosen) {
+      loadedAppVersion = String((chosen.meta && chosen.meta.appVersion) || '');
+      integrityReport = { ...verifyIntegrity(chosen), checkedAt: new Date().toISOString() };
+      normalizeData(chosen);
+      baseRevision = Number(data.meta && data.meta.revision) || 0;
+      loadFailed = false;
+      return;
+    }
     if (localBlocked && (!db || useLocalStorage) && !dbError) {
       loadFailed = true;
       toast('O navegador bloqueou o armazenamento local (modo privado ou permissões). Neste modo nada pode ser salvo.', 'error');
@@ -1417,7 +1793,7 @@
       toast('Não foi possível ler os dados salvos. O salvamento foi bloqueado para proteger o que existe.', 'error');
       return;
     }
-    data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
+    data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
     baseRevision = 0;
     loadFailed = false;
   }
@@ -1428,15 +1804,21 @@
     let localError = null;
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(JOURNAL_KEY);
+      localStorage.removeItem(SNAPSHOTS_KEY);
       if (localStorage.getItem(STORAGE_KEY) !== null) throw new Error('A cópia do localStorage permaneceu gravada.');
     } catch (e) { localError = e; }
 
     let dbError = null;
     if (db && !useLocalStorage) {
       try {
+        await refreshTrustLists();
         await new Promise((resolve, reject) => {
           const t = db.transaction('app', 'readwrite');
-          t.objectStore('app').delete('main');
+          const store = t.objectStore('app');
+          store.delete('main');
+          store.delete('journal');
+          snapshotList.forEach(x => store.delete(x.id));
           t.oncomplete = () => resolve();
           t.onerror = () => reject(t.error || new Error('Falha ao apagar no IndexedDB'));
           t.onabort = () => reject(t.error || new Error('Transação abortada'));
@@ -1456,6 +1838,9 @@
       throw new Error('Não foi possível confirmar a exclusão de todos os dados. ' + reasons);
     }
     baseRevision = 0;
+    journalList = [];
+    snapshotList = [];
+    integrityReport = { ok: null, divergent: [], checkedAt: '' };
     notifyOthers('cleared');
   }
 
@@ -1468,7 +1853,7 @@
     ['tx', 'goals', 'cards', 'purchases'].forEach(k => {
       if (!Array.isArray(d[k])) errors.push(`Campo "${k}" ausente ou inválido.`);
     });
-    ['recurring', 'accounts'].forEach(k => {
+    ['recurring', 'accounts', 'templates'].forEach(k => {
       if (d[k] !== undefined && !Array.isArray(d[k])) errors.push(`Campo "${k}" inválido.`);
     });
     if (d.budgets !== undefined && (typeof d.budgets !== 'object' || d.budgets === null || Array.isArray(d.budgets))) errors.push('Campo "budgets" inválido.');
@@ -1549,6 +1934,13 @@
       if (seenAccounts.has(key)) errors.push(`Conta duplicada no backup (${a.name}).`);
       seenAccounts.add(key);
       if (a.opening !== undefined && !centsOk(Number(a.opening))) errors.push(`Saldo inicial inválido (${a.name}).`);
+    });
+    (d.templates || []).forEach(x => {
+      if (!isObj(x)) { errors.push('Modelo de lançamento inválido.'); return; }
+      checkId(x, 'modelo');
+      if (!['income', 'expense'].includes(x.type)) errors.push(`Tipo de modelo inválido (${x.type}).`);
+      amount(x.amount, 'modelo', { exclusive: true });
+      if (x.status !== undefined && !['paid', 'pending'].includes(x.status)) errors.push(`Status inválido em modelo (${x.status}).`);
     });
     if (d.budgets) Object.entries(d.budgets).forEach(([k, v]) => amount(v, `orçamento de ${k}`));
     return errors;
@@ -1631,6 +2023,13 @@
         endMonth: isValidMonth(x.endMonth) && x.endMonth >= x.startMonth ? x.endMonth : '',
         active: x.active !== false,
         generated: Array.isArray(x.generated) ? [...new Set(x.generated.filter(isValidMonth))] : [] }));
+    const templates = keep('modelo', arr(obj.templates), x => ['income', 'expense'].includes(x.type) && num(x.amount) > 0)
+      .slice(0, 24)
+      .map(x => ({ ...x, id: cleanId(x), amount: num(x.amount),
+        name: String(x.name || x.description || 'Modelo').slice(0, 60),
+        description: String(x.description || x.name || 'Modelo').slice(0, 120),
+        category: String(x.category || 'Outros'), account: String(x.account || '').trim(),
+        status: x.status === 'pending' ? 'pending' : 'paid' }));
     const budgets = {};
     if (obj.budgets && typeof obj.budgets === 'object' && !Array.isArray(obj.budgets)) {
       Object.entries(obj.budgets).forEach(([k, v]) => { const n = num(v); if (n > 0) budgets[String(k)] = n; });
@@ -1644,7 +2043,7 @@
       if (legacy.includes(x[k])) x[k] = preferred;
       else accounts.push({ name: x[k], opening: 0 });
     };
-    tx.forEach(fix('account')); tx.forEach(fix('toAccount')); recurring.forEach(fix('account'));
+    tx.forEach(fix('account')); tx.forEach(fix('toAccount')); recurring.forEach(fix('account')); templates.forEach(fix('account'));
     const meta = {};
     if (obj.meta && typeof obj.meta === 'object') {
       if (typeof obj.meta.updatedAt === 'string') meta.updatedAt = obj.meta.updatedAt;
@@ -1653,10 +2052,11 @@
       if (obj.meta.categoryRules && typeof obj.meta.categoryRules === 'object') meta.categoryRules = obj.meta.categoryRules;
       if (Array.isArray(obj.meta.importBatches)) meta.importBatches = obj.meta.importBatches.slice(-50);
       if (Number.isSafeInteger(Number(obj.meta.revision)) && Number(obj.meta.revision) >= 0) meta.revision = Number(obj.meta.revision);
+      if (['indexeddb', 'localstorage'].includes(obj.meta.storagePrimary)) meta.storagePrimary = obj.meta.storagePrimary;
     }
     if (quarantine.length) meta.quarantine = quarantine.slice(-200);
     lastDropped = quarantine.length - before;
-    data = { tx, goals, cards, purchases, recurring, budgets, accounts, meta, schema: SCHEMA };
+    data = { tx, goals, cards, purchases, recurring, templates, budgets, accounts, meta, schema: SCHEMA };
   }
 
   /* ===== Navegação e Modais ===== */
@@ -1703,6 +2103,11 @@
     });
   });
   document.addEventListener('keydown', e => {
+    if ((e.key === 'n' || e.key === 'N') && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      const t = e.target;
+      const typing = t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
+      if (!typing && !document.querySelector('.modal.show')) { e.preventDefault(); window.openTx('expense'); return; }
+    }
     if (e.key === 'Escape') {
       const open = document.querySelectorAll('.modal.show');
       if (open.length) modal(open[open.length - 1].id, false);
@@ -1878,6 +2283,83 @@
   }
   const cardPaidTotal = (cardId, key) => cardPayments(cardId, key).reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
   const cardBill = (c, key) => r2(data.purchases.filter(p => p.cardId === c.id).reduce((a, p) => a + purchaseInstallmentForMonth(p, key), 0));
+
+  /* ===== Fase 3.3: uso diário (C1–C3) ===== */
+  const TEMPLATES_MAX = 24;
+  // C3: fatura futura por cartão — só parcelas já registradas, sem inventar compra.
+  // open = fatura − comprometido (pago + agendado): é o mesmo valor que a
+  // projeção de fluxo desconta no mês do vencimento.
+  function cardInvoiceForecast(months = 3, fromMonth = formatMonthKey(new Date())) {
+    const n = Math.min(12, Math.max(1, Number(months) || 3));
+    return (data.cards || []).map(c => ({
+      cardId: c.id, cardName: c.name,
+      rows: Array.from({ length: n }, (_, i) => {
+        const billMonth = addMonths(fromMonth, i);
+        const bill = cardBill(c, billMonth);
+        const committed = cardCommittedTotal(c.id, billMonth);
+        const paid = cardPaidTotal(c.id, billMonth);
+        const open = Math.max(0, r2(bill - committed));
+        const status = bill <= 0 ? 'sem-fatura' : open <= 0 ? (paid >= bill ? 'paga' : 'agendada')
+          : committed > 0 ? 'parcial' : 'aberta';
+        return { billMonth, bill, committed, paid, open, due: dueDate(c, billMonth), status };
+      })
+    }));
+  }
+  // C2: alertas de vencimento dentro do app. Pendente vencido e o que vence em
+  // até horizonDays; fatura em aberto com vencimento no mês corrente (vencida
+  // ou a vencer) ou nos próximos horizonDays. Fatura de mês passado sem
+  // pagamento registrado segue a regra do app: presumida quitada fora dele.
+  function dueAlerts(todayStr = today(), horizonDays = 7) {
+    const horizon = Math.min(31, Math.max(0, Number(horizonDays) || 0));
+    const limitDate = (() => { const d = new Date(todayStr + 'T12:00:00'); d.setDate(d.getDate() + horizon);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; })();
+    const daysDiff = dateStr => Math.round((new Date(dateStr + 'T12:00:00') - new Date(todayStr + 'T12:00:00')) / 86400000);
+    const out = [];
+    (data.tx || []).forEach(x => {
+      if (x.status !== 'pending' || x.toCard) return; // pagamento de fatura pendente: a fatura alerta, sem duplicar
+      if (x.date > limitDate) return;
+      const d = daysDiff(x.date);
+      out.push({ kind: 'tx', id: x.id, date: x.date, days: d, overdue: d < 0,
+        type: x.type, description: x.description, category: x.category, account: x.account,
+        amount: Number(x.amount) || 0 });
+    });
+    const curMonth = todayStr.slice(0, 7);
+    (data.cards || []).forEach(c => {
+      [-1, 0, 1].forEach(off => {
+        const billMonth = addMonths(curMonth, off);
+        const bill = cardBill(c, billMonth);
+        if (bill <= 0) return;
+        const open = Math.max(0, r2(bill - cardCommittedTotal(c.id, billMonth)));
+        if (open <= 0) return;
+        const due = dueDate(c, billMonth);
+        if (due < curMonth + '-01' || due > limitDate) return;
+        const d = daysDiff(due);
+        out.push({ kind: 'invoice', id: c.id, cardId: c.id, cardName: c.name, billMonth,
+          date: due, days: d, overdue: d < 0, type: 'expense',
+          description: `Fatura ${c.name} · ${formatMonthLabel(billMonth)}`,
+          category: 'Fatura do cartão', account: c.name, amount: open, bill });
+      });
+    });
+    return out.sort((a, b) => a.date.localeCompare(b.date) || b.amount - a.amount);
+  }
+  // C1: último lançamento manual repetível (sem transferência nem parcela de cartão).
+  function lastRepeatableTx() {
+    const list = (data.tx || []).filter(x => ['income', 'expense'].includes(x.type));
+    return sortTxDesc(list)[0] || null;
+  }
+  function upsertTemplate(payload) {
+    data.templates = Array.isArray(data.templates) ? data.templates : [];
+    const key = t => t.type + '|' + String(t.description || '').trim().toLowerCase();
+    const found = data.templates.find(t => key(t) === key(payload));
+    const tpl = { type: payload.type, amount: payload.amount, description: payload.description,
+      name: payload.description.slice(0, 60), category: payload.category,
+      account: payload.account, status: payload.status };
+    if (found) { Object.assign(found, tpl); return found; }
+    if (data.templates.length >= TEMPLATES_MAX) return null;
+    const created = { id: uid(), ...tpl };
+    data.templates.push(created);
+    return created;
+  }
 
   // Saldo de uma conta em centavos inteiros: saldo inicial + realizados; transferências movem entre contas
   function accountBalance(a) {
@@ -2270,6 +2752,7 @@
             <span>Faturas no vencimento: ${money(p.cardDue)}</span>
             <span>Recorrências virtuais: ${money(p.virtualRec)}</span>
           </div>
+          ${(p.cardDueByCard || []).map(f => `<div class="row small muted" style="margin-top:2px;padding-left:12px"><span>↳ ${esc(f.cardName)} · fatura de ${esc(formatMonthLabel(f.billMonth))} · vence ${esc(f.due.split('-').reverse().join('/'))}</span><span>${money(f.open)}</span></div>`).join('')}
         </div>`;
     }).join('');
   }
@@ -2463,6 +2946,7 @@
         .reduce((acc, x) => acc + (cashEffect(x) || 0), 0);
       // Fatura agrupada pelo mês do vencimento. Vencida dentro do mês corrente
       // entra no primeiro mês; meses anteriores presumem-se quitados fora do app.
+      const cardDueByCard = [];
       const cardDue = (data.cards || []).reduce((sum, c) => {
         const dueDay = Number(c.due) || 1;
         const closeDay = Number(c.close) || 1;
@@ -2471,12 +2955,14 @@
         if (due.slice(0, 7) !== mk) return sum;
         const bill = cardBill(c, billKey);
         const committed = cardCommittedTotal(c.id, billKey); // pago + agendado
-        return sum + Math.max(0, r2(bill - committed));
+        const open = Math.max(0, r2(bill - committed));
+        if (open > 0) cardDueByCard.push({ cardId: c.id, cardName: c.name, billMonth: billKey, due, open });
+        return sum + open;
       }, 0);
       const virtualRec = (data.recurring || []).filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth) && !(r.generated || []).includes(mk))
         .reduce((sum, r) => sum + (r.type === 'income' ? Number(r.amount) : -Number(r.amount)), 0);
       running = r2(running + monthFlow - cardDue + virtualRec);
-      projections.push({ month: mk, projectedBalance: running, cardDue: r2(cardDue), virtualRec: r2(virtualRec) });
+      projections.push({ month: mk, projectedBalance: running, cardDue: r2(cardDue), cardDueByCard, virtualRec: r2(virtualRec) });
     }
     return { startBalance, overduePending, projections };
   }
@@ -2513,6 +2999,71 @@
     });
   }
   const classifyImportRows = (rows, existingTx = data.tx) => classifyImportBatch(rows, existingTx).map(x => x.classification);
+
+  function renderDueAlerts() {
+    const el = $('dueAlerts'); if (!el) return;
+    const alerts = dueAlerts();
+    const overdue = alerts.filter(a => a.overdue).length;
+    const tag = $('dueAlertsTag');
+    if (tag) tag.textContent = alerts.length
+      ? `${alerts.length} ${alerts.length === 1 ? 'item' : 'itens'}${overdue ? ` · ⚠ ${overdue} vencido${overdue === 1 ? '' : 's'}` : ''}`
+      : 'próximos 7 dias';
+    if (!alerts.length) {
+      el.innerHTML = '<div class="empty">✓ Nada vencendo nos próximos 7 dias.</div>';
+      return;
+    }
+    const when = a => a.days < 0 ? `⚠ Vencido há ${-a.days} ${-a.days === 1 ? 'dia' : 'dias'}`
+      : a.days === 0 ? '● Vence hoje' : `○ Vence em ${a.days} ${a.days === 1 ? 'dia' : 'dias'}`;
+    el.innerHTML = alerts.map(a => `
+      <div class="item alert-item ${a.overdue ? 'overdue' : ''}">
+        <div class="item-info">
+          ${catIcon(a.category, a.type)}<strong>${esc(a.description)}</strong>
+          <small>${when(a)} · ${esc(a.date.split('-').reverse().join('/'))} · ${esc(a.account)}${a.kind === 'invoice' && a.bill > a.amount ? ` · fatura de ${money(a.bill)}` : ''}</small>
+        </div>
+        <div class="item-right">
+          <span class="item-amount ${a.type === 'income' ? 'green' : 'red'}">${a.type === 'income' ? '<span class="sr">Receita </span>▲ +' : '<span class="sr">Despesa </span>▼ −'}${money(a.amount)}</span>
+          ${a.kind === 'invoice'
+            ? `<button type="button" class="btn small primary" data-pay-invoice="${esc(a.cardId)}" data-pay-month="${esc(a.billMonth)}">Pagar</button>`
+            : `<button type="button" class="btn small" data-toggle-tx="${esc(a.id)}" title="Marcar como pago/recebido">✓ Baixar</button>`}
+        </div>
+      </div>`).join('');
+  }
+  function renderTemplates() {
+    const el = $('templateList'); if (!el) return;
+    const list = data.templates || [];
+    el.innerHTML = list.length ? list.map(t => `
+      <div class="item">
+        <div class="item-info">
+          ${catIcon(t.category, t.type)}<strong>${esc(t.name)}</strong>
+          <small>${t.type === 'income' ? 'Receita' : 'Despesa'} · ${esc(t.category)} · ${esc(t.account)} · ${t.status === 'pending' ? 'pendente' : 'pago/recebido'}</small>
+        </div>
+        <div class="item-right">
+          <span class="item-amount ${t.type === 'income' ? 'green' : 'red'}">${t.type === 'income' ? '▲ +' : '▼ −'}${money(t.amount)}</span>
+          <button type="button" class="btn small primary" data-use-template="${esc(t.id)}">Usar</button>
+          <button type="button" class="btn icon danger" data-del-template="${esc(t.id)}" aria-label="Excluir modelo" title="Excluir modelo">×</button>
+        </div>
+      </div>`).join('')
+      : '<div class="empty">Nenhum modelo ainda. Ao lançar, marque "Salvar também como modelo" para reutilizar em um toque.</div>';
+    const chips = $('txTemplateChips');
+    if (chips) chips.innerHTML = list.length
+      ? list.map(t => `<span class="chip"><button type="button" class="btn small" data-use-template="${esc(t.id)}">${esc(t.name)} · ${money(t.amount)}</button></span>`).join('')
+      : '<span class="small muted">nenhum modelo salvo</span>';
+  }
+  function renderCardForecast() {
+    const el = $('cardForecast'); if (!el) return;
+    const fc = cardInvoiceForecast(3);
+    if (!fc.length) { el.innerHTML = '<div class="empty" style="margin-top:10px">Cadastre um cartão para ver as faturas futuras.</div>'; return; }
+    const label = { 'sem-fatura': '○ Sem fatura', paga: '● Paga', agendada: '● Pagamento agendado', parcial: '◐ Parcial', aberta: '○ Em aberto' };
+    el.innerHTML = '<div class="forecast-grid">' + fc.map(f => `
+      <div>
+        <strong>${esc(f.cardName)}</strong>
+        ${f.rows.map(r => `
+          <div class="row small" style="margin-top:8px">
+            <span style="text-transform:capitalize">${esc(formatMonthLabel(r.billMonth))}<br><span class="muted">vence ${esc(r.due.split('-').reverse().join('/'))} · ${label[r.status]}</span></span>
+            <b class="${r.open > 0 ? 'gold' : ''}">${money(r.bill)}${r.open > 0 && r.open < r.bill ? `<br><span class="muted" style="font-weight:400">aberto ${money(r.open)}</span>` : ''}</b>
+          </div>`).join('')}
+      </div>`).join('') + '</div>';
+  }
 
   function render() {
     try { renderNav(); } catch {}
@@ -2591,6 +3142,10 @@
       const qn = ((data.meta && data.meta.quarantine) || []).length;
       if (qn) bs.textContent += ` ${qn} registro(s) inválido(s) isolado(s): ficam guardados no backup (meta.quarantine).`;
     }
+    renderDataTrust();
+    renderDueAlerts();
+    renderTemplates();
+    renderCardForecast();
     renderChart();
     renderCards();
     renderTips();
@@ -2615,8 +3170,38 @@
     fillCategories();
     $('txTitle').textContent = 'Novo lançamento';
     $('txSubmitBtn').textContent = 'Salvar lançamento';
+    if ($('txSaveTemplate')) $('txSaveTemplate').checked = false;
+    renderTemplates();
     modal('txModal', true);
+    setTimeout(() => { const a = $('txAmount'); if (a && a.focus) a.focus(); }, 60);
   };
+  function fillTxForm(src) {
+    editingId = null;
+    $('txType').value = src.type;
+    fillCategories(src.category);
+    $('txAmount').value = String(src.amount).replace('.', ',');
+    $('txDesc').value = src.description;
+    $('txDate').value = today();
+    fillAccountSelects();
+    if ([...$('txAccount').options].some(o => o.value === src.account)) $('txAccount').value = src.account;
+    $('txStatus').value = src.status === 'pending' ? 'pending' : 'paid';
+    $('txTitle').textContent = 'Novo lançamento';
+    $('txSubmitBtn').textContent = 'Salvar lançamento';
+    if ($('txSaveTemplate')) $('txSaveTemplate').checked = false;
+    renderTemplates();
+    modal('txModal', true);
+  }
+  window.openRepeatLast = () => {
+    const last = lastRepeatableTx();
+    if (!last) { toast('Ainda não há lançamento para repetir.', 'warn'); return; }
+    fillTxForm(last);
+    toast(`Repetindo: ${last.description} (data de hoje; ajuste se precisar).`);
+  };
+  function useTemplate(id) {
+    const t = (data.templates || []).find(x => x.id === id);
+    if (!t) return;
+    fillTxForm(t);
+  }
 
   function openEditTx(id) {
     const tx = data.tx.find(x => x.id === id);
@@ -2631,6 +3216,8 @@
     $('txStatus').value = tx.status || 'paid';
     $('txTitle').textContent = 'Editar lançamento';
     $('txSubmitBtn').textContent = 'Salvar alterações';
+    if ($('txSaveTemplate')) $('txSaveTemplate').checked = false;
+    renderTemplates();
     modal('txModal', true);
   }
 
@@ -2659,6 +3246,7 @@
       return;
     }
     if (editingId) {
+      await journalBefore('Editar lançamento');
       const idx = data.tx.findIndex(x => x.id === editingId);
       if (idx !== -1) {
         data.tx[idx] = { ...data.tx[idx], ...payload };
@@ -2668,6 +3256,11 @@
     } else {
       data.tx.push({ id: uid(), createdAt: new Date().toISOString(), ...payload });
       toast('Lançamento registrado.');
+    }
+    if ($('txSaveTemplate') && $('txSaveTemplate').checked) {
+      const tpl = upsertTemplate(payload);
+      if (!tpl) toast(`Limite de ${TEMPLATES_MAX} modelos atingido; lançamento salvo sem modelo.`, 'warn');
+      else toast(`Modelo "${tpl.name}" salvo.`);
     }
     await save();
     modal('txModal', false);
@@ -2712,6 +3305,7 @@
     }
     if (!$('goalName').value.trim()) { toast('Informe o nome da meta.', 'warn'); return; }
     if (editingGoalId) {
+      await journalBefore('Editar meta');
       const eg = data.goals.find(x => x.id === editingGoalId);
       if (eg) { eg.name = $('goalName').value.trim(); eg.target = target; eg.deadline = $('goalDeadline').value || ''; }
       editingGoalId = null;
@@ -2798,6 +3392,7 @@
     if (!$('cardName').value.trim()) { toast('Informe o nome do cartão.', 'warn'); return; }
     const fields = { name: $('cardName').value.trim(), limit, close: Number($('cardClose').value), due: Number($('cardDue').value) };
     const ec = editingCardId && data.cards.find(x => x.id === editingCardId);
+    if (ec) await journalBefore('Editar cartão');
     let notice = ec ? 'Cartão atualizado.' : 'Cartão adicionado.';
     if (ec) {
       const closeChanged = fields.close !== Number(ec.close);
@@ -2854,6 +3449,7 @@
         toast('Esta compra tem parcela em fatura já paga. Para mudar valor, data, parcelas ou cartão, exclua antes o pagamento da fatura em Movimentações. Descrição e categoria podem ser editadas.', 'warn');
         return;
       }
+      await journalBefore('Editar compra no cartão');
       Object.assign(ep, fields);
     } else data.purchases.push({ id: uid(), ...fields });
     editingPurchaseId = null;
@@ -2891,16 +3487,18 @@
 
   // Pagar a fatura = transferência da conta para o cartão (não é nova despesa: o gasto já foi contado nas parcelas)
   let payingCardId = null;
-  function openPay(cardId) {
+  let payingCardMonth = null;
+  function openPay(cardId, billMonth = selectedMonth) {
     const c = data.cards.find(x => x.id === cardId);
     if (!c) return;
-    const open = Math.max(0, r2(cardBill(c, selectedMonth) - cardCommittedTotal(cardId, selectedMonth)));
+    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(cardId, billMonth)));
     payingCardId = cardId;
+    payingCardMonth = billMonth;
     $('invForm').reset();
     fillAccountSelects();
     $('invAmount').value = String(open).replace('.', ',');
     $('invDate').value = today();
-    $('invSubtitle').textContent = `${c.name} · fatura de ${formatMonthLabel(selectedMonth)} · em aberto ${money(open)}`;
+    $('invSubtitle').textContent = `${c.name} · fatura de ${formatMonthLabel(billMonth)} · em aberto ${money(open)}`;
     modal('invoiceModal', true);
   }
   $('invForm').onsubmit = async e => {
@@ -2908,7 +3506,8 @@
     const c = data.cards.find(x => x.id === payingCardId);
     const amount = parseMoney($('invAmount').value);
     if (!c || !Number.isFinite(amount) || amount <= 0) { toast('Informe um valor válido maior que zero.', 'warn'); return; }
-    const open = Math.max(0, r2(cardBill(c, selectedMonth) - cardCommittedTotal(c.id, selectedMonth)));
+    const billMonth = payingCardMonth || selectedMonth;
+    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(c.id, billMonth)));
     if (!validateInvoicePayment(amount, open)) {
       toast(open > 0
         ? `Valor maior que a fatura em aberto (${money(open)}). Pagamento não registrado; ajuste o valor.`
@@ -2917,10 +3516,11 @@
     }
     data.tx.push({
       id: uid(), createdAt: new Date().toISOString(), type: 'transfer', amount,
-      description: `Fatura ${c.name} · ${formatMonthLabel(selectedMonth)}`, category: 'Fatura do cartão',
-      date: $('invDate').value || today(), account: $('invAccount').value, toCard: c.id, cardMonth: selectedMonth, status: 'paid'
+      description: `Fatura ${c.name} · ${formatMonthLabel(billMonth)}`, category: 'Fatura do cartão',
+      date: $('invDate').value || today(), account: $('invAccount').value, toCard: c.id, cardMonth: billMonth, status: 'paid'
     });
     payingCardId = null;
+    payingCardMonth = null;
     await save();
     modal('invoiceModal', false);
     render();
@@ -2964,6 +3564,7 @@
     const v = raw ? parseMoney(raw) : 0;
     if (!Number.isFinite(v)) { toast('Informe um saldo válido.', 'warn'); return; }
     if (editingAccountIdx !== null && data.accounts[editingAccountIdx]) {
+      await journalBefore('Editar conta');
       const acc = data.accounts[editingAccountIdx];
       const newName = $('accName').value.trim();
       if (!newName) { toast('Informe o nome da conta.', 'warn'); return; }
@@ -3058,6 +3659,7 @@
     const raw = $('budgetAmount').value.trim();
     const cat = $('budgetCategory').value;
     if (!raw) {
+      if (data.budgets[cat] !== undefined) await journalBefore('Remover orçamento de ' + cat);
       delete data.budgets[cat];
     } else {
       const v = parseMoney(raw);
@@ -3129,6 +3731,7 @@
     const f = { type: $('recType').value, amount, description, category: $('recCategory').value,
       account: $('recAccount').value, day, startMonth: date.slice(0, 7), endMonth };
     if (er) {
+      await journalBefore('Editar recorrência');
       Object.assign(er, f);
       // Pendentes gerados fora do novo período (antes do início ou depois do fim) saem.
       data.tx = data.tx.filter(t => {
@@ -3256,22 +3859,42 @@
     if (delTx) {
       const id = delTx.dataset.delTx;
       confirmAction('Excluir lançamento', 'Tem certeza de que deseja excluir este lançamento?', async () => {
+        const entry = await journalBefore('Excluir lançamento');
         data.tx = data.tx.filter(x => x.id !== id);
         await save();
         render();
-        toast('Lançamento excluído.');
+        undoToast('Lançamento excluído.', entry);
       });
       return;
     }
 
     const payInv = e.target.closest('[data-pay-invoice]');
-    if (payInv) { openPay(payInv.dataset.payInvoice); return; }
+    if (payInv) { openPay(payInv.dataset.payInvoice, payInv.dataset.payMonth || selectedMonth); return; }
+    const useTpl = e.target.closest('[data-use-template]');
+    if (useTpl) { useTemplate(useTpl.dataset.useTemplate); return; }
+    const delTpl = e.target.closest('[data-del-template]');
+    if (delTpl) {
+      const id = delTpl.dataset.delTemplate;
+      const tpl = (data.templates || []).find(x => x.id === id);
+      confirmAction('Excluir modelo', `Excluir o modelo "${tpl ? tpl.name : ''}"? Lançamentos já feitos não mudam.`, async () => {
+        const entry = await journalBefore('Excluir modelo de lançamento');
+        data.templates = (data.templates || []).filter(x => x.id !== id);
+        await save();
+        render();
+        undoToast('Modelo excluído.', entry);
+      });
+      return;
+    }
     const undoInv = e.target.closest('[data-undo-invoice]');
     if (undoInv) {
-      data.tx = data.tx.filter(x => x.id !== undoInv.dataset.undoInvoice);
-      await save();
-      render();
-      toast('Lançamento da fatura removido.');
+      const invoiceTxId = undoInv.dataset.undoInvoice;
+      confirmAction('Remover pagamento de fatura', 'Remover este pagamento de fatura? A fatura volta a ficar em aberto.', async () => {
+        const entry = await journalBefore('Remover pagamento de fatura');
+        data.tx = data.tx.filter(x => x.id !== invoiceTxId);
+        await save();
+        render();
+        undoToast('Lançamento da fatura removido.', entry);
+      });
       return;
     }
     const editCard = e.target.closest('[data-edit-card]');
@@ -3285,6 +3908,7 @@
     if (togRec) {
       const x = data.recurring.find(i => i.id === togRec.dataset.toggleRec);
       if (x) {
+        if (x.active !== false) await journalBefore('Pausar recorrência (remove pendentes futuros)');
         if (x.active === false) reactivateRecurring(x.id); else pauseRecurring(x.id);
         await save();
         render();
@@ -3296,10 +3920,11 @@
     if (delRec) {
       const id = delRec.dataset.delRec;
       confirmAction('Excluir recorrência', 'Os lançamentos já gerados permanecem; apenas os próximos deixam de ser criados.', async () => {
+        const entry = await journalBefore('Excluir recorrência');
         data.recurring = data.recurring.filter(i => i.id !== id);
         await save();
         render();
-        toast('Recorrência excluída.');
+        undoToast('Recorrência excluída.', entry);
       });
       return;
     }
@@ -3323,10 +3948,11 @@
         return;
       }
       confirmAction('Remover conta', accountDeleteMessage(a), async () => {
+        const entry = await journalBefore('Remover conta');
         data.accounts = data.accounts.filter(x => x !== a);
         await save();
         render();
-        toast('Conta removida.');
+        undoToast('Conta removida.', entry);
       });
       return;
     }
@@ -3343,10 +3969,11 @@
     if (delGoal) {
       const id = delGoal.dataset.delGoal;
       confirmAction('Excluir meta', 'Deseja excluir esta meta financeira?', async () => {
+        const entry = await journalBefore('Excluir meta');
         data.goals = data.goals.filter(x => x.id !== id);
         await save();
         render();
-        toast('Meta excluída.');
+        undoToast('Meta excluída.', entry);
       });
       return;
     }
@@ -3357,10 +3984,11 @@
       const id = delCard.dataset.delCard;
       if (data.tx.some(x => x.type === 'transfer' && x.toCard === id)) { toast('Este cartão tem pagamentos de fatura. Exclua antes esses pagamentos em Movimentações.', 'warn'); return; }
       confirmAction('Remover cartão', 'Remover este cartão? As compras registradas nele permanecerão no histórico como "Cartão removido".', async () => {
+        const entry = await journalBefore('Remover cartão');
         data.cards = data.cards.filter(x => x.id !== id);
         await save();
         render();
-        toast('Cartão removido.');
+        undoToast('Cartão removido.', entry);
       });
       return;
     }
@@ -3372,10 +4000,11 @@
       const pur = data.purchases.find(p => p.id === id);
       if (pur && purchaseHasPaidInvoice(pur)) { toast('Esta compra tem parcela em fatura já paga ou agendada. Exclua antes o pagamento da fatura em Movimentações.', 'warn'); return; }
       confirmAction('Excluir compra', 'Deseja excluir esta compra e suas parcelas do cartão?', async () => {
+        const entry = await journalBefore('Excluir compra no cartão');
         data.purchases = data.purchases.filter(p => p.id !== id);
         await save();
         render();
-        toast('Compra removida.');
+        undoToast('Compra removida.', entry);
       });
     }
   });
@@ -3423,6 +4052,50 @@
     toast(`Backup JSON baixado (${backupData.tx.length} lançamentos, ${backupData.purchases.length} compras).`);
   };
 
+
+  /* ===== Fase 3.2: recuperação — exportar dados crus sem tocar em nada =====
+     Lê direto do armazenamento (não do estado em memória): funciona mesmo
+     se a leitura normal falhou (loadFailed) ou se um registro está corrompido.
+     Nunca grava, nunca apaga. A página recuperacao.html faz o mesmo sem o app. */
+  async function collectRawData() {
+    const raw = {
+      aureonRawExport: 1,
+      exportedAt: new Date().toISOString(),
+      appVersion: APP_VERSION,
+      schema: SCHEMA,
+      indexedDB: { database: 'FinanSmartPersonal', store: 'app', available: false, records: null, error: '' },
+      localStorage: {}
+    };
+    if (db && !useLocalStorage) {
+      try {
+        raw.indexedDB.records = await idbRecord('readonly', store => store.getAll());
+        raw.indexedDB.available = true;
+      } catch (e) { raw.indexedDB.error = String((e && e.message) || e); }
+    } else {
+      raw.indexedDB.error = 'IndexedDB indisponível nesta abertura (fallback localStorage).';
+    }
+    [STORAGE_KEY, JOURNAL_KEY, SNAPSHOTS_KEY].forEach(k => {
+      let value = null;
+      try { value = localStorage.getItem(k); } catch (e) { value = null; }
+      if (value === null) { raw.localStorage[k] = null; return; }
+      try { raw.localStorage[k] = JSON.parse(value); }
+      catch { raw.localStorage[k] = { __corruptRawText: value }; } // corrompido sai como texto, não some
+    });
+    return raw;
+  }
+  window.exportRawData = async () => {
+    try {
+      const raw = await collectRawData();
+      const main = raw.indexedDB.records && raw.indexedDB.records.find(r => r && r.id === 'main');
+      const counts = main ? `${(main.tx || []).length} lançamentos no IndexedDB` : 'sem registro principal no IndexedDB';
+      download(`aureon-dados-crus-${today()}.json`, JSON.stringify(raw, null, 2), 'application/json');
+      const el = $('rawExportStatus');
+      if (el) el.textContent = `✓ Dados crus baixados (${counts}). Nada foi alterado neste aparelho.`;
+      toast('Dados crus baixados. Nada foi alterado.');
+    } catch {
+      toast('Não foi possível ler o armazenamento para exportar os dados crus.', 'error');
+    }
+  };
 
   /* ===== Fase 4: backup criptografado (AES-GCM + PBKDF2) ===== */
   const b64 = buf => { const u = new Uint8Array(buf); let out = ''; for (let i = 0; i < u.length; i += 32768) out += String.fromCharCode.apply(null, u.subarray(i, i + 32768)); return btoa(out); };
@@ -3669,6 +4342,7 @@
       'Desfazer lote de importação',
       `Reverter ou remover os ${affected} lançamentos associados a este lote?`,
       async () => {
+        await journalBefore('Desfazer lote de importação');
         let removedCount = 0;
         let revertedCount = 0;
         data.tx = data.tx.filter(t => {
@@ -3793,11 +4467,12 @@
         ((d.meta && d.meta.updatedAt && data.meta && data.meta.updatedAt && d.meta.updatedAt < data.meta.updatedAt)
           ? ' ATENÇÃO: este arquivo é mais antigo que os dados atuais deste aparelho.' : ''),
         async () => {
+          await journalBefore('Restaurar backup (substitui os dados atuais)');
           normalizeData(d);
           loadFailed = false;
           await save();
           render();
-          toast('Backup restaurado com sucesso.');
+          toast('Backup restaurado com sucesso. O estado anterior ficou no diário (aba Backup).');
         }
       );
     } catch {
@@ -3806,13 +4481,52 @@
     e.target.value = '';
   };
 
+  const testBackupInput = $('testBackupFile');
+  if (testBackupInput) {
+    testBackupInput.onchange = async e => {
+      const f = e.target.files[0];
+      const result = $('testBackupResult');
+      if (!f) return;
+      try {
+        let obj = JSON.parse(await f.text());
+        if (obj && obj.encrypted) {
+          const pw = $('backupPassword').value;
+          if (!pw) { result.textContent = '⚠ Backup criptografado: informe a senha no campo acima e selecione o arquivo de novo. Nada foi alterado.'; e.target.value = ''; return; }
+          try { obj = await decryptBackup(obj, pw); }
+          catch { result.textContent = '✗ Senha incorreta ou arquivo corrompido. Nada foi alterado.'; e.target.value = ''; return; }
+        }
+        if ((Number(obj.version) || 0) > SCHEMA) {
+          result.textContent = '✗ Backup de versão mais nova que este Aureon. Nada foi alterado.';
+          e.target.value = '';
+          return;
+        }
+        const summary = summarizeBackup(obj.data || obj);
+        if (!summary.ok) {
+          result.textContent = '✗ Backup rejeitado no teste: ' + summary.errors[0] + ' Nada foi alterado.';
+        } else {
+          const c = summary.counts;
+          const integrity = summary.integrity.ok === null ? 'sem soma de controle (backup antigo)'
+            : summary.integrity.ok ? 'integridade ✓' : '⚠ integridade divergente em ' + summary.integrity.divergent.join(', ');
+          result.textContent = `✓ Backup válido (schema ${summary.schema}${summary.updatedAt ? ', de ' + new Date(summary.updatedAt).toLocaleString('pt-BR') : ''}): `
+            + `${c.tx} lançamentos, ${c.goals} metas, ${c.cards} cartões, ${c.purchases} compras, ${c.recurring} recorrências, ${c.accounts} contas, ${c.templates || 0} modelos; `
+            + `receitas pagas ${money(summary.incomeCents / 100)}, despesas pagas ${money(summary.expenseCents / 100)}; ${integrity}`
+            + (summary.quarantined ? `; ⚠ ${summary.quarantined} registro(s) iriam para quarentena` : '')
+            + '. Teste concluído sem tocar nos dados atuais.';
+        }
+      } catch {
+        result.textContent = '✗ Arquivo inválido ou incompatível. Nada foi alterado.';
+      }
+      e.target.value = '';
+    };
+  }
+
   window.askClearAll = () => {
     confirmAction(
       'Apagar todos os dados',
       'Isso apagará todos os lançamentos, metas, cartões e compras deste aparelho. Deseja continuar?',
       async () => {
         const previousData = data;
-        data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
+        data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
         try {
           await clearAllStorage();
           loadFailed = false;
@@ -3837,7 +4551,13 @@
     setData: d => { normalizeData(d); baseRevision = Number(data.meta && data.meta.revision) || 0; },
     save, load, clearAllStorage, getLoadFailed: () => loadFailed,
     setSelectedMonth: k => { selectedMonth = k; }, renderMovements, filterMovementTransactions, projectCashflow, normalizeOfxDate, classifyImportRow,
-    classifyImportRows, parseCsvStatement, parseOfxStatement, goalPlan, pauseRecurring, reactivateRecurring, canToggleTx };
+    classifyImportRows, parseCsvStatement, parseOfxStatement, goalPlan, pauseRecurring, reactivateRecurring, canToggleTx,
+    choosePrimary, integrityOf, verifyIntegrity, summarizeBackup, journalBefore, undoJournal,
+    createSnapshot, refreshTrustLists, recordCount,
+    getJournal: () => journalList, getSnapshots: () => snapshotList,
+    getIntegrityReport: () => integrityReport, getStorageMigrated: () => storageMigrated, render,
+    APP_VERSION, collectRawData, getLoadedAppVersion: () => loadedAppVersion, renderNav,
+    dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderTemplates, renderCardForecast, openPay };
 
   /* ===== Inicialização ===== */
   if (!window.__AUREON_TEST__) {
@@ -3845,7 +4565,7 @@
       try {
         db = await openDB();
         useLocalStorage = false;
-        $('storageStatus').textContent = '● IndexedDB local ativo';
+        $('storageStatus').textContent = '● IndexedDB local ativo (fonte única)';
       } catch {
         useLocalStorage = true;
         $('storageStatus').textContent = '● localStorage ativo (fallback)';
@@ -3853,7 +4573,16 @@
       }
       try {
         await load();
+        if (!loadFailed && loadedAppVersion && loadedAppVersion !== APP_VERSION) {
+          toast(`Aureon atualizado: v${loadedAppVersion} → v${APP_VERSION}. Seus dados foram lidos e conferidos; nada foi migrado nem apagado.`);
+        }
+        await refreshTrustLists();
+        if (integrityReport.ok === false) {
+          toast('⚠ Integridade: divergência em ' + integrityReport.divergent.join(', ') + '. Confira snapshots e diário na aba Backup antes de editar.', 'error');
+        }
         if (lastDropped > 0) toast(`${lastDropped} registro(s) inválido(s) foram isolados, não apagados. Veja a aba Backup.`, 'warn');
+        if (!loadFailed) await ensureDailySnapshot();
+        if (!loadFailed && storageMigrated && db && !useLocalStorage) await save();
         if (!loadFailed && generateRecurring()) await save();
       } catch { loadFailed = true; toast('Não foi possível ler os dados salvos. Salvamento bloqueado.', 'error'); }
       if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

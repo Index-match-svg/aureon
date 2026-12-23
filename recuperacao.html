@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aureon — Recuperação de dados</title>
+<style>
+  body { margin:0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background:#111318; color:#EDEAE4; }
+  main { max-width: 640px; margin: 0 auto; padding: 32px 20px 48px; }
+  h1 { font-size: 20px; letter-spacing:.04em; }
+  p, li { line-height: 1.55; font-size: 15px; color:#C9C4B8; }
+  button { background:#B69A70; color:#111318; border:none; border-radius:8px; padding:12px 20px; font-size:15px; font-weight:650; cursor:pointer; margin: 12px 8px 12px 0; }
+  button:disabled { opacity:.5; cursor:default; }
+  a.btn { display:inline-block; border:1px solid #B69A70; color:#EDEAE4; border-radius:8px; padding:11px 18px; font-size:15px; text-decoration:none; }
+  #status { white-space: pre-wrap; background:#17171D; border:1px solid #2A2A33; border-radius:10px; padding:14px 16px; font-size:14px; line-height:1.6; }
+  .warn { border-left: 3px solid #B69A70; padding-left: 12px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Aureon — Recuperação de dados</h1>
+  <p>Esta página existe para o caso de o Aureon não abrir. Ela lê os dados <b>exatamente como estão gravados neste aparelho</b> (IndexedDB e localStorage) e baixa um arquivo JSON com tudo, <b>sem alterar nem apagar nada</b>.</p>
+  <p class="warn">Guarde o arquivo baixado em local seguro. Ele contém seus dados financeiros crus, incluindo snapshots e o diário de operações. Não limpe os dados do navegador antes de baixar.</p>
+  <button id="exportBtn" type="button">Baixar meus dados crus</button>
+  <a class="btn" href="index.html">Voltar ao Aureon</a>
+  <div id="status" role="status">Verificando o que existe neste aparelho…</div>
+  <p>Depois de baixar: abra o Aureon (ou uma versão nova dele) e restaure um backup na aba Backup. Se o app não abrir de jeito nenhum, o arquivo de dados crus permite recuperar os registros manualmente — nenhum lançamento precisa se perder.</p>
+</main>
+<script>
+  // Página mínima e autossuficiente: não depende do app, não grava, não apaga.
+  // Identificadores internos legados preservados (mesmos do app).
+  (function () {
+    var DB_NAME = 'FinanSmartPersonal', STORE = 'app';
+    var LS_KEYS = ['FinanSmartPersonal_v2', 'FinanSmartPersonal_v2_journal', 'FinanSmartPersonal_v2_snapshots'];
+    var statusEl = document.getElementById('status');
+    var btn = document.getElementById('exportBtn');
+
+    function readIndexedDB() {
+      return new Promise(function (resolve) {
+        if (!('indexedDB' in window)) return resolve({ available: false, records: null, error: 'IndexedDB indisponível neste navegador.' });
+        var req;
+        try { req = indexedDB.open(DB_NAME, 1); } catch (e) { return resolve({ available: false, records: null, error: String(e && e.message || e) }); }
+        req.onupgradeneeded = function () {
+          // Banco ainda não existia neste aparelho: não criar nada além do mínimo
+          // que o próprio app criaria, e avisar que estava vazio.
+          var d = req.result;
+          if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
+        };
+        req.onerror = function () { resolve({ available: false, records: null, error: String(req.error && req.error.message || 'Falha ao abrir o IndexedDB.') }); };
+        req.onsuccess = function () {
+          var db = req.result;
+          try {
+            var getAll = db.transaction(STORE, 'readonly').objectStore(STORE).getAll();
+            getAll.onsuccess = function () { resolve({ available: true, records: getAll.result || [], error: '' }); db.close(); };
+            getAll.onerror = function () { resolve({ available: false, records: null, error: String(getAll.error && getAll.error.message || 'Falha ao ler o IndexedDB.') }); db.close(); };
+          } catch (e) { resolve({ available: false, records: null, error: String(e && e.message || e) }); }
+        };
+      });
+    }
+    function readLocalStorage() {
+      var out = {};
+      LS_KEYS.forEach(function (k) {
+        var value = null;
+        try { value = localStorage.getItem(k); } catch (e) { value = null; }
+        if (value === null) { out[k] = null; return; }
+        try { out[k] = JSON.parse(value); }
+        catch (e) { out[k] = { __corruptRawText: value }; } // corrompido sai como texto, não some
+      });
+      return out;
+    }
+    function summarize(raw) {
+      var lines = [];
+      var records = raw.indexedDB.records || [];
+      var main = null;
+      records.forEach(function (r) { if (r && r.id === 'main') main = r; });
+      if (main) {
+        lines.push('IndexedDB: registro principal com ' + (main.tx || []).length + ' lançamentos, ' +
+          (main.goals || []).length + ' metas, ' + (main.cards || []).length + ' cartões, ' +
+          (main.purchases || []).length + ' compras, ' + (main.recurring || []).length + ' recorrências' +
+          (main.meta && main.meta.revision ? ' (revisão ' + main.meta.revision + ')' : '') + '.');
+      } else if (raw.indexedDB.available) {
+        lines.push('IndexedDB: acessível, mas sem registro principal (nenhum dado gravado por aqui).');
+      } else {
+        lines.push('IndexedDB: ' + raw.indexedDB.error);
+      }
+      var snaps = records.filter(function (r) { return r && String(r.id).indexOf('snapshot:') === 0; }).length;
+      var journal = records.filter(function (r) { return r && r.id === 'journal'; })[0];
+      if (snaps || journal) lines.push('Também no aparelho: ' + snaps + ' snapshot(s) e diário com ' + (journal && journal.entries ? journal.entries.length : 0) + ' operação(ões) desfazível(is).');
+      var ls = raw.localStorage['FinanSmartPersonal_v2'];
+      lines.push(ls ? 'localStorage: cópia presente (' + ((ls.tx || []).length) + ' lançamentos).' : 'localStorage: sem cópia.');
+      return lines.join('\n');
+    }
+    function collect() {
+      return readIndexedDB().then(function (idb) {
+        return {
+          aureonRawExport: 1,
+          exportedAt: new Date().toISOString(),
+          appVersion: 'recuperacao',
+          schema: 5,
+          indexedDB: { database: DB_NAME, store: STORE, available: idb.available, records: idb.records, error: idb.error },
+          localStorage: readLocalStorage()
+        };
+      });
+    }
+    collect().then(function (raw) {
+      statusEl.textContent = summarize(raw);
+    }).catch(function () {
+      statusEl.textContent = 'Não foi possível verificar o armazenamento. Tente mesmo assim baixar os dados crus.';
+    });
+    btn.onclick = function () {
+      btn.disabled = true;
+      collect().then(function (raw) {
+        var blob = new Blob([JSON.stringify(raw, null, 2)], { type: 'application/json' });
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'aureon-dados-crus-' + new Date().toISOString().slice(0, 10) + '.json';
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+        statusEl.textContent = '✓ Dados crus baixados. Nada foi alterado neste aparelho.\n' + summarize(raw);
+      }).catch(function () {
+        statusEl.textContent = '✗ Não foi possível ler o armazenamento deste aparelho.';
+      }).then(function () { btn.disabled = false; });
+    };
+  })();
+</script>
+</body>
+</html>
