@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Aureon v13.3.0 (Fase 3.3 Uso diário): lançamento rápido (botão flutuante, modelos e repetir último), alertas de vencimento dentro do app e projeção de fatura futura por cartão (3 meses) ligada à projeção de fluxo. Schema 5 inalterado; modelos são coleção opcional nova (backup antigo abre sem migração). -->
+<!-- Aureon v13.4.0 (Fase 2 — Dashboard e visão futura): lançamento rápido (botão flutuante, modelos e repetir último), alertas de vencimento dentro do app e projeção de fatura futura por cartão (3 meses) ligada à projeção de fluxo. Schema 5 inalterado; modelos são coleção opcional nova (backup antigo abre sem migração). -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -368,6 +368,25 @@
     .item { align-items: flex-start; flex-direction: column; }
     .item-right { width: 100%; justify-content: space-between; }
   }
+
+  .projection-preview {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+    margin-top: 10px;
+  }
+  .projection-row {
+    min-width: 0;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--panel2);
+  }
+  .projection-details { gap: 8px; flex-wrap: wrap; margin-top: 5px; }
+  @media (max-width: 640px) {
+    .projection-preview { grid-template-columns: 1fr; }
+  }
+
 </style>
 </head>
 <body>
@@ -423,9 +442,9 @@
 
     <div class="grid">
       <div class="card">
-        <div class="label">Saldo acumulado</div>
+        <div class="label">Saldo consolidado</div>
         <div class="amount" id="balance">R$ 0,00</div>
-        <div class="small muted">Saldos iniciais + pagos/recebidos</div>
+        <div class="small muted">Soma dos saldos atuais das contas</div>
       </div>
       <div class="card">
         <div class="label">Receitas do mês</div>
@@ -442,6 +461,18 @@
         <div class="amount" id="monthResult">R$ 0,00</div>
         <div class="small muted">Receitas menos despesas</div>
       </div>
+    </div>
+
+    <div class="card dashboard-outlook" style="margin-top:12px">
+      <div class="row">
+        <div>
+          <strong>Perspectiva dos próximos 3 meses</strong>
+          <div class="small muted">Estimativa de saldo após compromissos, faturas e recorrências.</div>
+        </div>
+        <button class="btn small" type="button" onclick="go('reports')">Ver projeção completa</button>
+      </div>
+      <div id="dashboardProjectionMeta" class="small muted" style="margin-top:10px"></div>
+      <div id="dashboardProjection" class="projection-preview"></div>
     </div>
 
     <div class="two">
@@ -782,7 +813,7 @@
       <div class="card">
         <strong>Privacidade e armazenamento</strong>
         <p class="muted small">Sem conta, servidor ou envio automático. O IndexedDB é a fonte única dos dados; o localStorage guarda apenas um cache carimbado com a revisão (ou vira a fonte somente se o IndexedDB estiver indisponível).</p>
-        <p class="muted small" id="appVersionLine">Aureon v13.3.0 · schema 5</p>
+        <p class="muted small" id="appVersionLine">Aureon v13.4.0 · schema 5</p>
         <div class="hint">Importante: limpar os dados do navegador pode apagar os registros. Faça backups periódicos.</div>
         <div style="height:14px"></div>
         <strong>Recuperação</strong>
@@ -1323,7 +1354,7 @@
   let loadFailed = false;
   let baseRevision = 0;
   const SCHEMA = 5;
-  const APP_VERSION = '13.3.0'; // Fase 3.3: carimbada em meta.appVersion a cada salvamento
+  const APP_VERSION = '13.4.0'; // Fase 2: dashboard com projeção consolidada de caixa
   let loadedAppVersion = ''; // versão que gravou os dados lidos ao abrir ('' = anterior ao carimbo)
   let movementLimit = 100;
   let searchDebounceTimer = null;
@@ -3065,6 +3096,40 @@
       </div>`).join('') + '</div>';
   }
 
+  function renderDashboardProjection() {
+    const metaEl = $('dashboardProjectionMeta');
+    const listEl = $('dashboardProjection');
+    if (!metaEl || !listEl) return;
+    const { startBalance, overduePending, projections } = projectCashflow(3);
+    const base = r2(startBalance + overduePending);
+    metaEl.innerHTML = `${overduePending !== 0 ? 'Saldo base após pendências vencidas' : 'Saldo base hoje'}: <b class="${base >= 0 ? 'green' : 'red'}">${money(base)}</b>` +
+      (overduePending !== 0
+        ? ` · Pendências vencidas consideradas: <b class="${overduePending >= 0 ? 'green' : 'red'}">${money(overduePending)}</b>`
+        : '');
+    if (!projections.length) {
+      listEl.innerHTML = '<div class="empty">Ainda não há projeção disponível.</div>';
+      return;
+    }
+    const maxAbs = Math.max(1, ...projections.map(p => Math.abs(p.projectedBalance)));
+    listEl.innerHTML = projections.map(p => {
+      const positive = p.projectedBalance >= 0;
+      const pct = Math.min(100, Math.abs(p.projectedBalance) / maxAbs * 100);
+      const recurringLabel = p.virtualRec >= 0 ? 'Entradas recorrentes' : 'Saídas recorrentes';
+      return `
+        <div class="projection-row">
+          <div class="row small">
+            <strong style="text-transform:capitalize">${esc(formatMonthLabel(p.month))}</strong>
+            <b class="${positive ? 'green' : 'red'}">${money(p.projectedBalance)}</b>
+          </div>
+          <div class="bar${positive ? '' : ' over'}"><span style="width:${pct.toFixed(1)}%"></span></div>
+          <div class="row small muted projection-details">
+            <span>Faturas: ${money(p.cardDue)}</span>
+            <span>${recurringLabel}: ${money(Math.abs(p.virtualRec))}</span>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
   function render() {
     try { renderNav(); } catch {}
     fillAccountSelects();
@@ -3144,6 +3209,7 @@
     }
     renderDataTrust();
     renderDueAlerts();
+    renderDashboardProjection();
     renderTemplates();
     renderCardForecast();
     renderChart();
@@ -4557,7 +4623,7 @@
     getJournal: () => journalList, getSnapshots: () => snapshotList,
     getIntegrityReport: () => integrityReport, getStorageMigrated: () => storageMigrated, render,
     APP_VERSION, collectRawData, getLoadedAppVersion: () => loadedAppVersion, renderNav,
-    dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderTemplates, renderCardForecast, openPay };
+    dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderDashboardProjection, renderTemplates, renderCardForecast, openPay };
 
   /* ===== Inicialização ===== */
   if (!window.__AUREON_TEST__) {
