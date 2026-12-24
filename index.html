@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Aureon v13.4.0 (Fase 2 — Dashboard e visão futura): lançamento rápido (botão flutuante, modelos e repetir último), alertas de vencimento dentro do app e projeção de fatura futura por cartão (3 meses) ligada à projeção de fluxo. Schema 5 inalterado; modelos são coleção opcional nova (backup antigo abre sem migração). -->
+<!-- Aureon v13.5.0 (Fase 3.4 Inteligência, sobre a v13.4.0): orçamento projeta recorrências virtuais em meses futuros + rollover opcional e alertas 80/100%; visão geral de mês futuro projetada (selo PROJETADO, só leitura); D1 conta da projeção fecha (saldo anterior + receitas recorrentes − despesas recorrentes − faturas + outros = saldo); D2 fatura vencida sinalizada em Cartões; metas ligadas a conta de reserva sem conta fantasma; patrimônio líquido ao longo do tempo; resumo mensal imprimível. Schema 5 inalterado; campos novos são opcionais (backup antigo abre sem migração). -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -386,6 +386,22 @@
   @media (max-width: 640px) {
     .projection-preview { grid-template-columns: 1fr; }
   }
+  /* Fase 3.4: projeção, alertas e impressão */
+  .tag.overdue { color: var(--red); border: 1px solid var(--red); font-weight: 650; }
+  .tag.projected { color: var(--accent); border: 1px dashed var(--accent); font-weight: 700; letter-spacing: .12em; }
+  .proj-equation { border-top: 1px dashed var(--line); margin-top: 8px; padding-top: 8px; }
+  .proj-equation .row { margin-top: 3px; }
+  .budget-alert { margin-top: 4px; font-weight: 600; }
+  #printSummary { display: none; }
+  @media print {
+    .app, .bottom, .fab, .modal, .toast-wrap { display: none !important; }
+    #printSummary { display: block; color: #111; background: #fff; padding: 24px; font: 14px/1.5 system-ui, sans-serif; }
+    #printSummary h1 { font-size: 22px; margin: 0 0 4px; }
+    #printSummary h2 { font-size: 15px; margin: 18px 0 6px; border-bottom: 1px solid #999; padding-bottom: 3px; }
+    #printSummary table { width: 100%; border-collapse: collapse; }
+    #printSummary td, #printSummary th { padding: 4px 2px; text-align: left; }
+    #printSummary td:last-child, #printSummary th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  }
 
 </style>
 </head>
@@ -442,25 +458,36 @@
 
     <div class="grid">
       <div class="card">
-        <div class="label">Saldo consolidado</div>
+        <div class="label" id="balanceLabel">Saldo consolidado</div>
         <div class="amount" id="balance">R$ 0,00</div>
-        <div class="small muted">Soma dos saldos atuais das contas</div>
+        <div class="small muted" id="balanceSub">Soma dos saldos atuais das contas</div>
       </div>
       <div class="card">
-        <div class="label">Receitas do mês</div>
+        <div class="label" id="incomeLabel">Receitas do mês</div>
         <div class="amount green" id="incomeTotal">R$ 0,00</div>
-        <div class="small muted">Entradas pagas no mês</div>
+        <div class="small muted" id="incomeSub">Entradas pagas no mês</div>
       </div>
       <div class="card">
-        <div class="label">Despesas do mês</div>
+        <div class="label" id="expenseLabel">Despesas do mês</div>
         <div class="amount red" id="expenseTotal">R$ 0,00</div>
-        <div class="small muted">Saídas do mês (inclui parcelas de cartão)</div>
+        <div class="small muted" id="expenseSub">Saídas do mês (inclui parcelas de cartão)</div>
       </div>
       <div class="card">
-        <div class="label">Resultado do mês</div>
+        <div class="label" id="resultLabel">Resultado do mês</div>
         <div class="amount" id="monthResult">R$ 0,00</div>
-        <div class="small muted">Receitas menos despesas</div>
+        <div class="small muted" id="resultSub">Receitas menos despesas</div>
       </div>
+    </div>
+
+    <div class="card" id="futureProjectionCard" style="margin-top:12px" hidden>
+      <div class="row">
+        <div>
+          <strong id="futureProjectionTitle">Mês futuro</strong>
+          <div class="small muted">Só leitura: nenhum lançamento é criado nos seus dados.</div>
+        </div>
+        <span class="tag projected">◐ PROJETADO</span>
+      </div>
+      <div id="futureProjectionBody" style="margin-top:10px"></div>
     </div>
 
     <div class="card dashboard-outlook" style="margin-top:12px">
@@ -642,9 +669,10 @@
     <div class="grid">
       <div class="card"><div class="label">A pagar no mês</div><div class="amount gold" id="payable">R$ 0,00</div><div class="small muted">Despesas pendentes</div></div>
       <div class="card"><div class="label">A receber no mês</div><div class="amount gold" id="receivable">R$ 0,00</div><div class="small muted">Receitas pendentes</div></div>
-      <div class="card"><div class="label">Orçado</div><div class="amount" id="budgetTotal">R$ 0,00</div><div class="small muted">Soma dos orçamentos</div></div>
-      <div class="card"><div class="label">Gasto nas categorias orçadas</div><div class="amount" id="budgetSpent">R$ 0,00</div><div class="small muted">Pago + pendente</div></div>
+      <div class="card"><div class="label">Orçado</div><div class="amount" id="budgetTotal">R$ 0,00</div><div class="small muted" id="budgetTotalSub">Soma dos orçamentos</div></div>
+      <div class="card"><div class="label">Gasto nas categorias orçadas</div><div class="amount" id="budgetSpent">R$ 0,00</div><div class="small muted" id="budgetSpentSub">Pago + pendente</div></div>
     </div>
+    <div class="hint" id="budgetProjectionNote" style="margin-top:12px" hidden></div>
     <div class="card" style="margin-top:12px">
       <div class="row">
         <strong>Orçamento por categoria</strong>
@@ -657,7 +685,7 @@
         <strong>Lançamentos recorrentes</strong>
         <button class="btn small" type="button" onclick="openRec()">＋ Nova recorrência</button>
       </div>
-      <p class="muted small" style="margin:6px 0 0">Geram um lançamento pendente por mês, até o mês seguinte ao atual (retroativo limitado a 2 meses).</p>
+      <p class="muted small" style="margin:6px 0 0">Geram um lançamento pendente por mês, até o mês seguinte ao atual (retroativo limitado a 2 meses). Meses além disso aparecem como projeção (◐ PROJETADO) no orçamento e na visão geral, sem criar lançamentos.</p>
       <div id="recList" class="list"></div>
     </div>
   </section>
@@ -674,7 +702,7 @@
           <button class="btn small muted" type="button" data-month-nav="0">Hoje</button>
         </div>
       </div>
-      <button class="btn" type="button" onclick="exportCSV()">Exportar CSV (filtro atual)</button>
+      <span class="actions"><button class="btn" type="button" onclick="printMonthlySummary()">Resumo mensal imprimível</button><button class="btn" type="button" onclick="exportCSV()">Exportar CSV (filtro atual)</button></span>
     </div>
     <div class="grid">
       <div class="card">
@@ -732,6 +760,11 @@
         </select>
       </div>
       <div id="cashflowBars" style="margin-top:12px"></div>
+    </div>
+    <div class="card" style="margin-top:12px">
+      <div class="row"><strong>Patrimônio líquido ao longo do tempo</strong><span class="tag">últimos 12 meses</span></div>
+      <p class="muted small" style="margin:6px 0 0">Contas + metas sem conta de reserva − dívida de cartão (fatura do mês em aberto + parcelas futuras). Meta ligada a uma conta já está no saldo dela, sem dupla contagem.</p>
+      <div id="netWorthList" class="list"></div>
     </div>
     <div class="two">
       <div class="card"><strong>Despesas por categoria</strong><div id="reportCats" class="list"></div></div>
@@ -813,7 +846,7 @@
       <div class="card">
         <strong>Privacidade e armazenamento</strong>
         <p class="muted small">Sem conta, servidor ou envio automático. O IndexedDB é a fonte única dos dados; o localStorage guarda apenas um cache carimbado com a revisão (ou vira a fonte somente se o IndexedDB estiver indisponível).</p>
-        <p class="muted small" id="appVersionLine">Aureon v13.4.0 · schema 5</p>
+        <p class="muted small" id="appVersionLine">Aureon v13.5.0 · schema 5</p>
         <div class="hint">Importante: limpar os dados do navegador pode apagar os registros. Faça backups periódicos.</div>
         <div style="height:14px"></div>
         <strong>Recuperação</strong>
@@ -828,6 +861,8 @@
     </div>
   </section>
 </div>
+
+<section id="printSummary" aria-hidden="true"></section>
 
 <button type="button" class="btn primary fab" id="quickFab" onclick="openTx('expense')" aria-label="Lançamento rápido de despesa">＋ Lançar</button>
 
@@ -913,6 +948,10 @@
     <label style="margin-top:10px">Prazo (opcional)
       <input class="field" id="goalDeadline" type="date">
     </label>
+    <label style="margin-top:10px">Conta de reserva (opcional)
+      <select class="field" id="goalReserveAccount"></select>
+    </label>
+    <p class="muted small" style="margin:6px 0 0">Com conta de reserva, guardar transfere da conta escolhida para ela e resgatar faz o caminho inverso — o dinheiro continua numa conta real, sem conta fantasma. Sem vínculo, a meta é só acompanhamento.</p>
     <div class="actions" style="margin-top:16px">
       <button class="btn primary" type="submit" style="flex:1">Criar meta</button>
       <button type="button" class="btn" onclick="closeModal('goalModal')">Cancelar</button>
@@ -938,8 +977,9 @@
       <select class="field" id="goalAccount"></select>
     </label>
     <label style="margin-top:12px;display:flex;gap:8px;align-items:center">
-      <input type="checkbox" id="goalAsTx"> Registrar também em Movimentações
+      <input type="checkbox" id="goalAsTx"> <span id="goalAsTxLabel">Registrar também em Movimentações</span>
     </label>
+    <p class="muted small" id="goalAddNote" style="margin:8px 0 0"></p>
     <div class="actions" style="margin-top:16px">
       <button class="btn primary" type="submit" style="flex:1">Confirmar</button>
       <button type="button" class="btn" onclick="closeModal('goalAddModal')">Cancelar</button>
@@ -1021,6 +1061,9 @@
     </label>
     <label style="margin-top:10px">Limite mensal (R$)
       <input class="field" id="budgetAmount" type="text" inputmode="decimal" placeholder="Deixe vazio para remover">
+    </label>
+    <label style="margin-top:12px;display:flex;gap:8px;align-items:center">
+      <input type="checkbox" id="budgetRollover"> Rollover: a sobra do mês aumenta o limite do mês seguinte (até dobrar o limite)
     </label>
     <div class="actions" style="margin-top:16px">
       <button class="btn primary" type="submit" style="flex:1">Salvar</button>
@@ -1337,7 +1380,7 @@
   const defaultAccounts = () => ['Conta corrente', 'Dinheiro'].map(n => ({ name: n, opening: 0 }));
   let db = null;
   let useLocalStorage = false;
-  let data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {} };
+  let data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, budgetRollover: {}, accounts: defaultAccounts(), meta: {} };
   let activePage = 'dashboard';
   let selectedMonth = formatMonthKey(new Date());
   let editingId = null;
@@ -1354,7 +1397,7 @@
   let loadFailed = false;
   let baseRevision = 0;
   const SCHEMA = 5;
-  const APP_VERSION = '13.4.0'; // Fase 2: dashboard com projeção consolidada de caixa
+  const APP_VERSION = '13.5.0'; // Fase 3.4 Inteligência sobre a v13.4.0
   let loadedAppVersion = ''; // versão que gravou os dados lidos ao abrir ('' = anterior ao carimbo)
   let movementLimit = 100;
   let searchDebounceTimer = null;
@@ -1483,10 +1526,10 @@
     h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
     return (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
   }
-  const INTEGRITY_COLLECTIONS = ['tx', 'goals', 'cards', 'purchases', 'recurring', 'templates', 'accounts', 'budgets'];
+  const INTEGRITY_COLLECTIONS = ['tx', 'goals', 'cards', 'purchases', 'recurring', 'templates', 'accounts', 'budgets', 'budgetRollover'];
   function integrityOf(obj) {
     const out = {};
-    INTEGRITY_COLLECTIONS.forEach(k => { out[k] = checksum(stableStringify((obj && obj[k]) ?? (k === 'budgets' ? {} : []))); });
+    INTEGRITY_COLLECTIONS.forEach(k => { out[k] = checksum(stableStringify((obj && obj[k]) ?? (k === 'budgets' || k === 'budgetRollover' ? {} : []))); });
     return out;
   }
   function verifyIntegrity(obj) {
@@ -1824,7 +1867,7 @@
       toast('Não foi possível ler os dados salvos. O salvamento foi bloqueado para proteger o que existe.', 'error');
       return;
     }
-    data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
+    data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, budgetRollover: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
     baseRevision = 0;
     loadFailed = false;
   }
@@ -1888,6 +1931,7 @@
       if (d[k] !== undefined && !Array.isArray(d[k])) errors.push(`Campo "${k}" inválido.`);
     });
     if (d.budgets !== undefined && (typeof d.budgets !== 'object' || d.budgets === null || Array.isArray(d.budgets))) errors.push('Campo "budgets" inválido.');
+    if (d.budgetRollover !== undefined && (typeof d.budgetRollover !== 'object' || d.budgetRollover === null || Array.isArray(d.budgetRollover))) errors.push('Campo "budgetRollover" inválido.');
     if (d.meta !== undefined) {
       const isObjMeta = d.meta && typeof d.meta === 'object' && !Array.isArray(d.meta);
       if (!isObjMeta) errors.push('Campo "meta" inválido.');
@@ -1925,6 +1969,7 @@
       amount(x.target, 'meta', { exclusive: true });
       if (x.saved !== undefined) amount(x.saved, 'valor guardado da meta');
       if (x.deadline && !isValidDate(x.deadline)) errors.push(`Prazo de meta inválido (${x.deadline}).`);
+      if (x.reserveAccount !== undefined && typeof x.reserveAccount !== 'string') errors.push('Conta de reserva da meta inválida.');
       if (x.history !== undefined) {
         if (!Array.isArray(x.history)) errors.push('Histórico de meta inválido.');
         else x.history.forEach(h => {
@@ -1974,6 +2019,10 @@
       if (x.status !== undefined && !['paid', 'pending'].includes(x.status)) errors.push(`Status inválido em modelo (${x.status}).`);
     });
     if (d.budgets) Object.entries(d.budgets).forEach(([k, v]) => amount(v, `orçamento de ${k}`));
+    if (d.budgetRollover) Object.entries(d.budgetRollover).forEach(([k, v]) => {
+      const ok = v === true || (v && typeof v === 'object' && !Array.isArray(v) && (v.since === undefined || v.since === '' || isValidMonth(v.since)));
+      if (!ok) errors.push(`Rollover de orçamento inválido (${k}).`);
+    });
     return errors;
   }
 
@@ -2040,6 +2089,7 @@
     const goals = keep('meta', arr(obj.goals), x => num(x.target) > 0)
       .map(x => ({ ...x, id: cleanId(x), name: String(x.name || 'Meta').slice(0, 80), target: num(x.target),
         saved: num(x.saved) ?? 0, deadline: isValidDate(x.deadline) ? x.deadline : '',
+        reserveAccount: typeof x.reserveAccount === 'string' ? x.reserveAccount.trim() : '',
         history: arr(x.history).filter(h => isValidDate(h.date) && Number.isFinite(Number(h.amount)) && Number(h.amount) !== 0)
           .map(h => ({ ...h, id: cleanId(h), amount: Math.round(Number(h.amount) * 100) / 100, note: String(h.note || '') })) }));
     const purchases = keep('compra', arr(obj.purchases), x => num(x.amount) > 0 && isValidDate(x.date))
@@ -2065,6 +2115,18 @@
     if (obj.budgets && typeof obj.budgets === 'object' && !Array.isArray(obj.budgets)) {
       Object.entries(obj.budgets).forEach(([k, v]) => { const n = num(v); if (n > 0) budgets[String(k)] = n; });
     }
+    // Rollover opcional por categoria (Fase 3.4): { categoria: { since: 'YYYY-MM' } }.
+    // 'since' é o mês em que foi ligado: a sobra só rola a partir dele, para
+    // ligar hoje não inventar sobra de meses em que o orçamento nem existia.
+    const budgetRollover = {};
+    if (obj.budgetRollover && typeof obj.budgetRollover === 'object' && !Array.isArray(obj.budgetRollover)) {
+      Object.entries(obj.budgetRollover).forEach(([k, v]) => {
+        if (v === true) budgetRollover[String(k)] = { since: '' };
+        else if (v && typeof v === 'object' && !Array.isArray(v)) {
+          budgetRollover[String(k)] = { since: isValidMonth(v.since) ? v.since : '' };
+        }
+      });
+    }
     // Contas legadas/formas de pagamento apontam para uma conta real, sem criar conta fantasma.
     const preferred = accounts.some(a => a.name === 'Conta corrente') ? 'Conta corrente' : accounts[0].name;
     const legacy = ['Cartão de crédito', 'Pix', 'Débito', 'Transferência'];
@@ -2075,6 +2137,9 @@
       else accounts.push({ name: x[k], opening: 0 });
     };
     tx.forEach(fix('account')); tx.forEach(fix('toAccount')); recurring.forEach(fix('account')); templates.forEach(fix('account'));
+    // Meta ligada a conta que não existe (removida/renomeada fora do app) perde
+    // o vínculo, nunca cria conta fantasma nem some com o valor guardado.
+    goals.forEach(g => { if (g.reserveAccount && !accounts.some(a => a.name === g.reserveAccount)) g.reserveAccount = ''; });
     const meta = {};
     if (obj.meta && typeof obj.meta === 'object') {
       if (typeof obj.meta.updatedAt === 'string') meta.updatedAt = obj.meta.updatedAt;
@@ -2087,7 +2152,7 @@
     }
     if (quarantine.length) meta.quarantine = quarantine.slice(-200);
     lastDropped = quarantine.length - before;
-    data = { tx, goals, cards, purchases, recurring, templates, budgets, accounts, meta, schema: SCHEMA };
+    data = { tx, goals, cards, purchases, recurring, templates, budgets, budgetRollover, accounts, meta, schema: SCHEMA };
   }
 
   /* ===== Navegação e Modais ===== */
@@ -2330,9 +2395,10 @@
         const committed = cardCommittedTotal(c.id, billMonth);
         const paid = cardPaidTotal(c.id, billMonth);
         const open = Math.max(0, r2(bill - committed));
+        const due = dueDate(c, billMonth);
         const status = bill <= 0 ? 'sem-fatura' : open <= 0 ? (paid >= bill ? 'paga' : 'agendada')
-          : committed > 0 ? 'parcial' : 'aberta';
-        return { billMonth, bill, committed, paid, open, due: dueDate(c, billMonth), status };
+          : due < today() ? 'vencida' : committed > 0 ? 'parcial' : 'aberta';
+        return { billMonth, bill, committed, paid, open, due, status, overdue: status === 'vencida' };
       })
     }));
   }
@@ -2553,6 +2619,9 @@
             <span class="green">${money(saved)}</span>
             <span class="muted">Meta: ${money(g.target)}</span>
           </div>
+          ${g.reserveAccount
+            ? `<div class="small muted" style="margin-top:8px">◈ Reserva em <b>${esc(g.reserveAccount)}</b> · saldo da conta ${money(accountBalance(data.accounts.find(a => a.name === g.reserveAccount) || { name: g.reserveAccount, opening: 0 }))}</div>`
+            : '<div class="small muted" style="margin-top:8px">○ Sem conta de reserva vinculada (só acompanhamento)</div>'}
           ${goalPlan(g)}
           <div class="actions" style="margin-top:12px">
             <button type="button" class="btn primary" data-add-goal="${esc(g.id)}" style="flex:1">＋ Movimentar</button>
@@ -2569,7 +2638,10 @@
     // Fluxo do mês selecionado: acumulado diário de receitas (lavanda) e despesas (coral tracejado)
     const [y, mo] = selectedMonth.split('-').map(Number);
     const days = new Date(y, mo, 0).getDate();
-    const list = monthTx(selectedMonth).filter(x => x.status !== 'pending');
+    const projChart = monthProjection(selectedMonth);
+    const list = projChart
+      ? projChart.items.map(x => ({ ...x, status: 'paid' }))
+      : monthTx(selectedMonth).filter(x => x.status !== 'pending');
     let accI = 0, accO = 0; const ptsI = [], ptsO = [];
     // Agrega uma vez por data; evita percorrer todos os lançamentos para cada dia do mês.
     const daily = new Map();
@@ -2651,7 +2723,16 @@
             <div class="row small" style="margin-top:6px"><span class="muted">Vencimento da fatura</span><b>${dueDate(c, selectedMonth).split('-').reverse().join('/')}</b></div>
             ${paidInv > 0 ? `<div class="row small" style="margin-top:10px"><span class="muted">Pago nesta fatura</span><b class="green">${money(paidInv)}</b></div>` : ''}
             ${committedInv > paidInv ? `<div class="row small" style="margin-top:6px"><span class="muted">Pagamento agendado</span><b class="gold">${money(r2(committedInv - paidInv))}</b></div>` : ''}
-            ${openInv > 0 ? `<button type="button" class="btn primary" style="margin-top:12px;width:100%" data-pay-invoice="${esc(c.id)}">Pagar fatura (${money(openInv)})</button>` : billMonth > 0 ? `<div class="tag" style="margin-top:12px">${paidInv >= billMonth ? '● Fatura paga' : '● Pagamento agendado'}</div>` : ''}
+            ${billMonth > 0 ? (() => {
+              const due = dueDate(c, selectedMonth);
+              const overdue = openInv > 0 && due < today();
+              const statusTag = overdue
+                ? `<div class="tag overdue" style="margin-top:12px">⚠ Fatura vencida · em atraso desde ${due.split('-').reverse().join('/')}</div>`
+                : openInv > 0
+                  ? `<div class="tag" style="margin-top:12px">${committedInv > 0 ? '◐ Fatura parcial · em aberto' : '○ Fatura em aberto'}</div>`
+                  : `<div class="tag" style="margin-top:12px">${paidInv >= billMonth ? '● Fatura paga' : '● Pagamento agendado'}</div>`;
+              return statusTag + (openInv > 0 ? `<button type="button" class="btn primary" style="margin-top:12px;width:100%" data-pay-invoice="${esc(c.id)}">Pagar fatura (${money(openInv)})</button>` : '');
+            })() : ''}
             <div class="actions" style="margin-top:12px">
               <button type="button" class="btn" style="flex:1" data-edit-card="${esc(c.id)}">Editar</button>
               <button type="button" class="btn danger" data-del-card="${esc(c.id)}">Remover</button>
@@ -2752,6 +2833,20 @@
     renderCashflowProjection();
   }
 
+  // D1: a conta da projeção fecha na tela, com receitas e despesas
+  // recorrentes separadas (geradas + virtuais). Cor nunca sozinha: ▲/▼ e sinal.
+  function projectionEquationHTML(p) {
+    const signed = v => (v >= 0 ? '▲ +' : '▼ −') + money(Math.abs(v));
+    return `<div class="proj-equation small">
+      <div class="row"><span class="muted">Saldo anterior</span><span>${money(p.prevBalance)}</span></div>
+      <div class="row"><span class="muted">▲ Receitas recorrentes (geradas + projetadas)</span><span class="green">+${money(p.recIncome)}</span></div>
+      <div class="row"><span class="muted">▼ Despesas recorrentes (geradas + projetadas)</span><span class="red">−${money(p.recExpense)}</span></div>
+      <div class="row"><span class="muted">▼ Faturas no vencimento</span><span class="red">−${money(p.cardDue)}</span></div>
+      ${p.otherFlow !== 0 ? `<div class="row"><span class="muted">Outros compromissos já lançados</span><span class="${p.otherFlow >= 0 ? 'green' : 'red'}">${signed(p.otherFlow)}</span></div>` : ''}
+      <div class="row"><span><b>= Saldo projetado do mês</b></span><b class="${p.projectedBalance >= 0 ? 'green' : 'red'}">${money(p.projectedBalance)}</b></div>
+    </div>`;
+  }
+
   function renderCashflowProjection() {
     const metaEl = $('cashflowMeta');
     const barsEl = $('cashflowBars');
@@ -2779,46 +2874,53 @@
             <b class="${valCls}">${money(p.projectedBalance)}</b>
           </div>
           <div class="bar${cls}"><span style="width:${pct.toFixed(1)}%"></span></div>
-          <div class="row small muted" style="margin-top:3px">
-            <span>Faturas no vencimento: ${money(p.cardDue)}</span>
-            <span>Recorrências virtuais: ${money(p.virtualRec)}</span>
-          </div>
+          ${projectionEquationHTML(p)}
           ${(p.cardDueByCard || []).map(f => `<div class="row small muted" style="margin-top:2px;padding-left:12px"><span>↳ ${esc(f.cardName)} · fatura de ${esc(formatMonthLabel(f.billMonth))} · vence ${esc(f.due.split('-').reverse().join('/'))}</span><span>${money(f.open)}</span></div>`).join('')}
         </div>`;
     }).join('');
   }
 
   function renderBudget() {
-    const m = monthTx(selectedMonth);
-    const spent = {};
-    m.filter(x => x.type === 'expense').forEach(x => {
-      const c = x.category || 'Outros';
-      spent[c] = (spent[c] || 0) + (Number(x.amount) || 0);
-    });
-    const pend = t => m.filter(x => x.type === t && x.status === 'pending').reduce((a, x) => a + (Number(x.amount) || 0), 0);
-    $('payable').textContent = money(pend('expense'));
-    $('receivable').textContent = money(pend('income'));
+    const view = budgetMonthView(selectedMonth);
     const t0 = today();
     const late = tp => Math.round(data.tx.filter(x => x.type === tp && x.status === 'pending' && x.date < t0).reduce((a, x) => a + (Number(x.amount) || 0), 0) * 100) / 100;
-    $('payable').nextElementSibling.textContent = 'Pendentes do mês · em atraso (todos os meses): ' + money(late('expense'));
-    $('receivable').nextElementSibling.textContent = 'Pendentes do mês · em atraso (todos os meses): ' + money(late('income'));
-    const b = data.budgets || {};
-    const budgeted = Object.keys(b).filter(c => b[c] > 0);
-    $('budgetTotal').textContent = money(budgeted.reduce((a, c) => a + b[c], 0));
-    $('budgetSpent').textContent = money(budgeted.reduce((a, c) => a + (spent[c] || 0), 0));
-    const cats = categories.expense.filter(c => b[c] > 0 || spent[c] > 0);
-    $('budgetList').innerHTML = cats.length ? cats.map(c => {
-      const sp = spent[c] || 0, lim = Number(b[c]) || 0;
-      const pct = lim > 0 ? Math.min(100, (sp / lim) * 100) : 0;
-      const cls = lim > 0 && sp > lim ? 'bar over' : pct >= 80 ? 'bar warn' : 'bar';
+    $('payable').textContent = money(view.payable);
+    $('receivable').textContent = money(view.receivable);
+    $('payable').nextElementSibling.textContent = 'Pendentes do mês'
+      + (view.payableVirtual > 0 ? ` (real ${money(view.payableReal)} + ◐ projetado ${money(view.payableVirtual)})` : '')
+      + ' · em atraso (todos os meses): ' + money(late('expense'));
+    $('receivable').nextElementSibling.textContent = 'Pendentes do mês'
+      + (view.receivableVirtual > 0 ? ` (real ${money(view.receivableReal)} + ◐ projetado ${money(view.receivableVirtual)})` : '')
+      + ' · em atraso (todos os meses): ' + money(late('income'));
+    $('budgetTotal').textContent = money(view.totalLimit);
+    if ($('budgetTotalSub')) $('budgetTotalSub').textContent = view.totalCarry > 0
+      ? `Limites ${money(view.totalBase)} + rollover ${money(view.totalCarry)}` : 'Soma dos orçamentos';
+    $('budgetSpent').textContent = money(view.totalSpent);
+    if ($('budgetSpentSub')) $('budgetSpentSub').textContent = view.totalSpentVirtual > 0
+      ? `Pago + pendente + ◐ projetado ${money(view.totalSpentVirtual)}` : 'Pago + pendente';
+    const note = $('budgetProjectionNote');
+    if (note) {
+      note.hidden = !view.isFuture;
+      if (view.isFuture) note.innerHTML = `◐ <b>PROJETADO</b> — ${esc(formatMonthLabel(selectedMonth))} ainda não foi gerado: os valores incluem as recorrências ativas do mês (respeitando início/fim e pausa), sem criar lançamentos nos seus dados.`;
+    }
+    $('budgetList').innerHTML = view.rows.length ? view.rows.map(r => {
+      const pctBar = r.limit > 0 ? Math.min(100, r.pct) : 0;
+      const cls = r.alert === 'over' ? 'bar over' : r.alert === 'warn' ? 'bar warn' : 'bar';
+      const alertTxt = r.alert === 'over'
+        ? `<div class="small red budget-alert">⚠ Acima do orçamento: ${r.pct.toFixed(0)}% do limite (passou ${money(r.spent - r.limit)})</div>`
+        : r.alert === 'warn'
+          ? `<div class="small budget-alert" style="color:var(--gold)">◐ Atenção: ${r.pct.toFixed(0)}% do orçamento (80% ou mais) · resta ${money(r.limit - r.spent)}</div>`
+          : r.limit > 0 ? `<div class="small muted" style="margin-top:4px">Resta ${money(r.limit - r.spent)} (${r.pct.toFixed(0)}% do limite)</div>` : '';
       return `
         <div style="margin-top:12px">
           <div class="row small">
-            <span>${esc(c)} <span class="muted">· ${money(sp)} de ${lim > 0 ? money(lim) : 'sem orçamento'}</span></span>
-            <button type="button" class="btn small" data-edit-budget="${esc(c)}">${lim > 0 ? 'Editar' : 'Definir'}</button>
+            <span>${esc(r.category)} <span class="muted">· ${money(r.spent)} de ${r.limit > 0 ? money(r.limit) : 'sem orçamento'}${r.carry > 0 ? ` (limite ${money(r.base)} + rollover ${money(r.carry)})` : ''}${r.spentVirtual > 0 ? ` · ◐ projetado ${money(r.spentVirtual)}` : ''}</span></span>
+            <span class="actions">
+              ${r.base > 0 ? `<button type="button" class="btn small" data-rollover-cat="${esc(r.category)}" title="A sobra do mês aumenta o limite do mês seguinte">${r.rollover ? '↪ Rollover ligado' : 'Rollover desligado'}</button>` : ''}
+              <button type="button" class="btn small" data-edit-budget="${esc(r.category)}">${r.base > 0 ? 'Editar' : 'Definir'}</button>
+            </span>
           </div>
-          ${lim > 0 ? `<div class="${cls}"><span style="width:${pct}%"></span></div>
-          <div class="small ${sp > lim ? 'red' : 'muted'}" style="margin-top:4px">${sp > lim ? 'Acima em ' + money(sp - lim) : 'Resta ' + money(lim - sp)}</div>` : ''}
+          ${r.limit > 0 ? `<div class="${cls}"><span style="width:${pctBar}%"></span></div>${alertTxt}` : ''}
         </div>`;
     }).join('') : '<div class="empty">Defina limites mensais para acompanhar seus gastos por categoria.</div>';
     $('recList').innerHTML = (data.recurring || []).length ? data.recurring.map(x => `
@@ -2861,9 +2963,9 @@
         `${cs[0][0]} é sua maior categoria de despesas neste mês, somando ${money(cs[0][1])}.`
       ]);
     }
-    Object.entries(data.budgets || {}).forEach(([cat, b]) => {
-      const sp = m.filter(x => x.type === 'expense' && x.category === cat).reduce((a, x) => a + (Number(x.amount) || 0), 0);
-      if (b > 0 && sp > b) tips.push(['Orçamento estourado', `${cat} passou do orçamento em ${money(sp - b)} em ${formatMonthLabel(selectedMonth)}.`]);
+    budgetMonthView(selectedMonth).rows.forEach(r => {
+      if (r.alert === 'over') tips.push(['⚠ Orçamento estourado', `${r.category} está em ${r.pct.toFixed(0)}% do limite em ${formatMonthLabel(selectedMonth)} (passou ${money(r.spent - r.limit)}${r.spentVirtual > 0 ? ', incluindo o projetado' : ''}).`]);
+      else if (r.alert === 'warn') tips.push(['◐ Orçamento em atenção', `${r.category} já usou ${r.pct.toFixed(0)}% do limite em ${formatMonthLabel(selectedMonth)}; resta ${money(r.limit - r.spent)}.`]);
     });
     tips.push([
       'Reserva de emergência',
@@ -2933,6 +3035,221 @@
     if (btn) btn.onclick = () => { movementLimit += 100; renderMovements(); };
   }
 
+
+  /* ===== Fase 3.4: Inteligência (C4–C6) + correções pedidas =====
+     Recorrência virtual: o que uma recorrência ativa geraria num mês futuro
+     ainda não gerado. Só leitura — nunca vira lançamento nos dados.
+     Mês já gerado (generated ou recurringKey) fica fora, sem dupla contagem. */
+  function virtualRecurringForMonth(mk) {
+    if (!isValidMonth(mk)) return [];
+    const [y, mo] = mk.split('-').map(Number);
+    const lastDay = new Date(y, mo, 0).getDate();
+    return (data.recurring || [])
+      .filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth)
+        && !(r.generated || []).includes(mk)
+        && !data.tx.some(t => t.recurringKey === r.id + '|' + mk))
+      .map(r => {
+        const day = Math.min(Number(r.day) || 1, lastDay);
+        return { recId: r.id, type: r.type, amount: r2(Number(r.amount) || 0),
+          description: r.description, category: r.category || 'Outros', account: r.account,
+          day, date: `${mk}-${String(day).padStart(2, '0')}`, virtual: true };
+      })
+      .sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
+  }
+  // Totais recorrentes do mês: geradas (lançamento real com recurringKey) +
+  // virtuais, separados por direção. É a base do D1 e da visão projetada.
+  function recurringTotalsForMonth(mk) {
+    const generated = data.tx.filter(t => t.recurringKey && String(t.recurringKey).split('|')[1] === mk
+      && ['income', 'expense'].includes(t.type));
+    const virtual = virtualRecurringForMonth(mk);
+    const sum = (list, type) => r2(list.filter(x => x.type === type).reduce((a, x) => a + (Number(x.amount) || 0), 0));
+    return {
+      generated, virtual,
+      generatedIncome: sum(generated, 'income'), generatedExpense: sum(generated, 'expense'),
+      virtualIncome: sum(virtual, 'income'), virtualExpense: sum(virtual, 'expense'),
+      income: r2(sum(generated, 'income') + sum(virtual, 'income')),
+      expense: r2(sum(generated, 'expense') + sum(virtual, 'expense'))
+    };
+  }
+  const budgetRolloverOn = cat => !!(data.budgetRollover && data.budgetRollover[cat]);
+  // Gasto da categoria no mês: realizado/pendente real (inclui parcela de
+  // cartão) + recorrência virtual, só em mês futuro (passado não se reescreve).
+  function budgetSpentForMonth(mk, cat) {
+    const real = r2(monthTx(mk).filter(x => x.type === 'expense' && (x.category || 'Outros') === cat)
+      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
+    const virtual = mk > formatMonthKey(new Date())
+      ? r2(virtualRecurringForMonth(mk).filter(x => x.type === 'expense' && x.category === cat)
+          .reduce((a, x) => a + x.amount, 0))
+      : 0;
+    return { real, virtual, total: r2(real + virtual) };
+  }
+  // Rollover: a sobra (limite efetivo − gasto, só se positiva) do mês anterior
+  // aumenta o limite, com teto de 1× o limite base. Só rola a partir do mês em
+  // que foi ligado (since); estouro não vira dívida no mês seguinte.
+  function budgetCarryForMonth(mk, cat) {
+    const base = Number((data.budgets || {})[cat]) || 0;
+    const cfg = data.budgetRollover && data.budgetRollover[cat];
+    if (!base || !cfg) return 0;
+    const since = isValidMonth(cfg.since) ? cfg.since : mk;
+    if (mk <= since) return 0;
+    let carry = 0;
+    for (let k = since; k < mk; k = addMonths(k, 1)) {
+      const effective = r2(base + carry);
+      const leftover = r2(effective - budgetSpentForMonth(k, cat).total);
+      carry = Math.min(base, Math.max(0, leftover));
+      if (diffMonths(since, k) > 60) break; // trava de segurança
+    }
+    return r2(carry);
+  }
+  function budgetMonthView(mk = selectedMonth) {
+    const currentMonth = formatMonthKey(new Date());
+    const isFuture = mk > currentMonth;
+    const m = monthTx(mk);
+    const virtual = isFuture ? virtualRecurringForMonth(mk) : [];
+    const pend = t => r2(m.filter(x => x.type === t && x.status === 'pending')
+      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
+    const virt = t => r2(virtual.filter(x => x.type === t).reduce((a, x) => a + x.amount, 0));
+    const b = data.budgets || {};
+    const cats = categories.expense.filter(c => b[c] > 0 || budgetSpentForMonth(mk, c).total > 0);
+    const rows = cats.map(c => {
+      const spent = budgetSpentForMonth(mk, c);
+      const base = Number(b[c]) || 0;
+      const carry = budgetCarryForMonth(mk, c);
+      const limit = r2(base + carry);
+      const pct = limit > 0 ? (spent.total / limit) * 100 : 0;
+      const alert = limit > 0 && pct >= 100 ? 'over' : limit > 0 && pct >= 80 ? 'warn' : '';
+      return { category: c, base, carry, limit, spentReal: spent.real, spentVirtual: spent.virtual,
+        spent: spent.total, pct, alert, rollover: budgetRolloverOn(c) };
+    });
+    const budgeted = rows.filter(r => r.base > 0);
+    return {
+      month: mk, isFuture, virtual,
+      payableReal: pend('expense'), payableVirtual: virt('expense'),
+      receivableReal: pend('income'), receivableVirtual: virt('income'),
+      payable: r2(pend('expense') + virt('expense')),
+      receivable: r2(pend('income') + virt('income')),
+      rows,
+      totalLimit: r2(budgeted.reduce((a, r) => a + r.limit, 0)),
+      totalBase: r2(budgeted.reduce((a, r) => a + r.base, 0)),
+      totalCarry: r2(budgeted.reduce((a, r) => a + r.carry, 0)),
+      totalSpent: r2(budgeted.reduce((a, r) => a + r.spent, 0)),
+      totalSpentVirtual: r2(budgeted.reduce((a, r) => a + r.spentVirtual, 0))
+    };
+  }
+  // Visão geral de mês futuro (aprovada): composição por dia,
+  // totais separados e saldo ao fim do mês vindo de projectCashflow().
+  // Mês atual/passado retorna null: segue mostrando o realizado.
+  function monthProjection(mk = selectedMonth) {
+    const currentMonth = formatMonthKey(new Date());
+    if (!isValidMonth(mk) || mk <= currentMonth) return null;
+    const horizon = diffMonths(currentMonth, mk) + 1;
+    const totals = recurringTotalsForMonth(mk);
+    const items = [
+      ...totals.generated.map(t => ({ recId: String(t.recurringKey).split('|')[0], type: t.type,
+        amount: r2(Number(t.amount) || 0), description: t.description, category: t.category || 'Outros',
+        account: t.account, day: Number(String(t.date).slice(8, 10)) || 1, date: t.date, virtual: false, status: t.status })),
+      ...totals.virtual
+    ].sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
+    let entry = null;
+    if (horizon <= 12) {
+      entry = projectCashflow(horizon).projections.find(p => p.month === mk) || null;
+    }
+    const cardDue = entry ? entry.cardDue : r2((data.cards || []).reduce((sum, c) => {
+      const dueDay = Number(c.due) || 1, closeDay = Number(c.close) || 1;
+      const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
+      if (dueDate(c, billKey).slice(0, 7) !== mk) return sum;
+      return sum + Math.max(0, r2(cardBill(c, billKey) - cardCommittedTotal(c.id, billKey)));
+    }, 0));
+    const otherFlow = entry ? entry.otherFlow : 0;
+    // Resultado do mês na mesma conta da projeção: recorrentes que ainda
+    // entram/saem (geradas pendentes/futuras + virtuais) − faturas + outros.
+    const recIncome = entry ? entry.recIncome : totals.income;
+    const recExpense = entry ? entry.recExpense : totals.expense;
+    return {
+      month: mk, items, totals, cardDue, otherFlow, recIncome, recExpense,
+      result: r2(recIncome - recExpense - cardDue + otherFlow),
+      endBalance: entry ? entry.projectedBalance : null,
+      prevBalance: entry ? entry.prevBalance : null,
+      beyondHorizon: horizon > 12
+    };
+  }
+  // Patrimônio líquido no fim de cada mês: contas + metas SEM conta de reserva
+  // (meta ligada já está no saldo da conta) − dívida de cartão.
+  function netWorthAtMonth(mk) {
+    const [y, mo] = mk.split('-').map(Number);
+    const monthEnd = `${mk}-${String(new Date(y, mo, 0).getDate()).padStart(2, '0')}`;
+    const accountsTotal = r2((data.accounts || []).reduce((sum, a) => {
+      let c = Math.round((Number(a.opening) || 0) * 100);
+      data.tx.forEach(x => {
+        if (x.status === 'pending' || x.date > monthEnd) return;
+        const v = Math.round((Number(x.amount) || 0) * 100);
+        if (x.type === 'income' && x.account === a.name) c += v;
+        else if (x.type === 'expense' && x.account === a.name) c -= v;
+        else if (x.type === 'transfer') {
+          if (x.account === a.name) c -= v;
+          if (x.toAccount === a.name) c += v;
+        }
+      });
+      return sum + c / 100;
+    }, 0));
+    const goalsTotal = r2((data.goals || []).filter(g => !g.reserveAccount).reduce((sum, g) => {
+      const hist = Array.isArray(g.history) ? g.history : [];
+      if (!hist.length) return sum + (mk >= formatMonthKey(new Date()) ? (Number(g.saved) || 0) : 0);
+      return sum + Math.max(0, hist.filter(h => h.date <= monthEnd)
+        .reduce((a, h) => a + (Number(h.amount) || 0), 0));
+    }, 0));
+    const cardDebt = r2((data.cards || []).reduce((sum, c) => {
+      let debt = 0;
+      (data.purchases || []).filter(p => p.cardId === c.id).forEach(p => {
+        const n = Math.max(1, Number(p.installments) || 1);
+        const start = p.month || formatMonthKey(p.date);
+        for (let i = 0; i < n; i++) {
+          const billMonth = addMonths(start, i);
+          if (billMonth > mk) debt += instAmount(p, i);
+          else if (billMonth === mk) {
+            const paid = data.tx.filter(x => x.type === 'transfer' && x.toCard === c.id
+              && x.cardMonth === mk && x.status !== 'pending' && x.date <= monthEnd)
+              .reduce((a, x) => a + (Number(x.amount) || 0), 0);
+            const bill = cardBill(c, mk);
+            debt += bill > 0 ? instAmount(p, i) * Math.max(0, r2(bill - paid)) / bill : 0;
+          }
+        }
+      });
+      return sum + debt;
+    }, 0));
+    return { month: mk, accountsTotal, goalsTotal, cardDebt,
+      netWorth: r2(accountsTotal + goalsTotal - cardDebt) };
+  }
+  function netWorthSeries(months = 12, endMonth = formatMonthKey(new Date())) {
+    const n = Math.min(24, Math.max(1, Number(months) || 12));
+    return Array.from({ length: n }, (_, i) => netWorthAtMonth(addMonths(endMonth, i - (n - 1))));
+  }
+  // Resumo mensal (imprimível): realizado do mês selecionado, sem projeção.
+  function monthlySummary(mk = selectedMonth) {
+    const m = monthTx(mk);
+    const income = sumPaid(m, 'income'), expense = sumPaid(m, 'expense');
+    const prevYear = addMonths(mk, -12);
+    const py = monthTx(prevYear);
+    const budget = budgetMonthView(mk);
+    return {
+      month: mk, income, expense, result: r2(income - expense),
+      savingRate: income > 0 ? ((income - expense) / income) * 100 : 0,
+      accountsTotal: r2((data.accounts || []).reduce((t, a) => t + accountBalance(a), 0)),
+      netWorth: netWorthAtMonth(mk),
+      topExpenseCats: byCategory(m, 'expense').slice(0, 5),
+      topIncomeCats: byCategory(m, 'income').slice(0, 5),
+      budgetRows: budget.rows.filter(r => r.base > 0),
+      goals: (data.goals || []).map(g => ({ name: g.name, saved: Number(g.saved) || 0,
+        target: Number(g.target) || 0, reserveAccount: g.reserveAccount || '' })),
+      invoices: (data.cards || []).map(c => ({ cardName: c.name, bill: cardBill(c, mk),
+        paid: cardPaidTotal(c.id, mk), due: dueDate(c, mk),
+        open: Math.max(0, r2(cardBill(c, mk) - cardCommittedTotal(c.id, mk))) }))
+        .filter(x => x.bill > 0),
+      prevYear: { month: prevYear, income: sumPaid(py, 'income'), expense: sumPaid(py, 'expense'),
+        result: r2(sumPaid(py, 'income') - sumPaid(py, 'expense')) }
+    };
+  }
+
   // 5C-1: Projeção de fluxo de caixa (3-6 meses, sem alterar o schema)
   // Saldo base = soma dos saldos das contas (transferência sem destino sai da
   // conta; entre contas é neutra). Cada compromisso entra uma única vez:
@@ -2990,10 +3307,27 @@
         if (open > 0) cardDueByCard.push({ cardId: c.id, cardName: c.name, billMonth: billKey, due, open });
         return sum + open;
       }, 0);
-      const virtualRec = (data.recurring || []).filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth) && !(r.generated || []).includes(mk))
-        .reduce((sum, r) => sum + (r.type === 'income' ? Number(r.amount) : -Number(r.amount)), 0);
+      const virtualItems = virtualRecurringForMonth(mk);
+      const virtualIncome = r2(virtualItems.filter(x => x.type === 'income').reduce((a, x) => a + x.amount, 0));
+      const virtualExpense = r2(virtualItems.filter(x => x.type === 'expense').reduce((a, x) => a + x.amount, 0));
+      const virtualRec = r2(virtualIncome - virtualExpense);
+      // D1: recorrentes geradas que ainda entram/saem neste mês (pendentes ou
+      // futuras já marcadas) já estão em monthFlow; separá-las fecha a conta
+      // visual sem mudar nenhum saldo: anterior + rec. receitas − rec. despesas
+      // − faturas + outros compromissos = saldo do mês.
+      const generatedFlow = data.tx.filter(x => x.recurringKey && formatMonthKey(x.date) === mk
+        && ['income', 'expense'].includes(x.type)
+        && (x.status === 'pending' ? x.date >= todayStr : x.date > todayStr));
+      const generatedIncome = r2(generatedFlow.filter(x => x.type === 'income').reduce((a, x) => a + (Number(x.amount) || 0), 0));
+      const generatedExpense = r2(generatedFlow.filter(x => x.type === 'expense').reduce((a, x) => a + (Number(x.amount) || 0), 0));
+      const recIncome = r2(generatedIncome + virtualIncome);
+      const recExpense = r2(generatedExpense + virtualExpense);
+      const otherFlow = r2(monthFlow - (generatedIncome - generatedExpense));
+      const prevBalance = running;
       running = r2(running + monthFlow - cardDue + virtualRec);
-      projections.push({ month: mk, projectedBalance: running, cardDue: r2(cardDue), cardDueByCard, virtualRec: r2(virtualRec) });
+      projections.push({ month: mk, prevBalance, projectedBalance: running, cardDue: r2(cardDue), cardDueByCard,
+        virtualRec, virtualIncome, virtualExpense, generatedIncome, generatedExpense,
+        recIncome, recExpense, otherFlow, monthFlow: r2(monthFlow) });
     }
     return { startBalance, overduePending, projections };
   }
@@ -3084,13 +3418,13 @@
     const el = $('cardForecast'); if (!el) return;
     const fc = cardInvoiceForecast(3);
     if (!fc.length) { el.innerHTML = '<div class="empty" style="margin-top:10px">Cadastre um cartão para ver as faturas futuras.</div>'; return; }
-    const label = { 'sem-fatura': '○ Sem fatura', paga: '● Paga', agendada: '● Pagamento agendado', parcial: '◐ Parcial', aberta: '○ Em aberto' };
+    const label = { 'sem-fatura': '○ Sem fatura', paga: '● Paga', agendada: '● Pagamento agendado', parcial: '◐ Parcial', aberta: '○ Em aberto', vencida: '⚠ Vencida · em atraso' };
     el.innerHTML = '<div class="forecast-grid">' + fc.map(f => `
       <div>
         <strong>${esc(f.cardName)}</strong>
         ${f.rows.map(r => `
           <div class="row small" style="margin-top:8px">
-            <span style="text-transform:capitalize">${esc(formatMonthLabel(r.billMonth))}<br><span class="muted">vence ${esc(r.due.split('-').reverse().join('/'))} · ${label[r.status]}</span></span>
+            <span style="text-transform:capitalize">${esc(formatMonthLabel(r.billMonth))}<br><span class="${r.status === 'vencida' ? 'red' : 'muted'}">vence ${esc(r.due.split('-').reverse().join('/'))} · ${label[r.status]}</span></span>
             <b class="${r.open > 0 ? 'gold' : ''}">${money(r.bill)}${r.open > 0 && r.open < r.bill ? `<br><span class="muted" style="font-weight:400">aberto ${money(r.open)}</span>` : ''}</b>
           </div>`).join('')}
       </div>`).join('') + '</div>';
@@ -3114,7 +3448,6 @@
     listEl.innerHTML = projections.map(p => {
       const positive = p.projectedBalance >= 0;
       const pct = Math.min(100, Math.abs(p.projectedBalance) / maxAbs * 100);
-      const recurringLabel = p.virtualRec >= 0 ? 'Entradas recorrentes' : 'Saídas recorrentes';
       return `
         <div class="projection-row">
           <div class="row small">
@@ -3122,13 +3455,96 @@
             <b class="${positive ? 'green' : 'red'}">${money(p.projectedBalance)}</b>
           </div>
           <div class="bar${positive ? '' : ' over'}"><span style="width:${pct.toFixed(1)}%"></span></div>
-          <div class="row small muted projection-details">
-            <span>Faturas: ${money(p.cardDue)}</span>
-            <span>${recurringLabel}: ${money(Math.abs(p.virtualRec))}</span>
-          </div>
+          ${projectionEquationHTML(p)}
         </div>`;
     }).join('');
   }
+
+  let futureProjectionExpanded = false;
+  function renderFutureProjection() {
+    const card = $('futureProjectionCard');
+    if (!card) return null;
+    const proj = monthProjection(selectedMonth);
+    card.hidden = !proj;
+    if (!proj) return null;
+    $('futureProjectionTitle').textContent = 'Visão projetada · ' + formatMonthLabel(selectedMonth);
+    const showAll = futureProjectionExpanded || proj.items.length <= 8;
+    const items = showAll ? proj.items : proj.items.slice(0, 8);
+    const signed = v => (v >= 0 ? '▲ +' : '▼ −') + money(Math.abs(v));
+    $('futureProjectionBody').innerHTML = `
+      <div class="row small"><span class="muted">Resultado projetado do mês</span>
+        <b class="${proj.result >= 0 ? 'green' : 'red'}" style="font-size:18px">${signed(proj.result)}</b></div>
+      <div class="proj-equation small">
+        <div class="row"><span class="muted">▲ Receitas recorrentes</span><span class="green">+${money(proj.recIncome)}</span></div>
+        <div class="row"><span class="muted">▼ Despesas recorrentes</span><span class="red">−${money(proj.recExpense)}</span></div>
+        <div class="row"><span class="muted">▼ Faturas previstas (vencem neste mês)</span><span class="red">−${money(proj.cardDue)}</span></div>
+        ${proj.otherFlow !== 0 ? `<div class="row"><span class="muted">Outros compromissos já lançados</span><span class="${proj.otherFlow >= 0 ? 'green' : 'red'}">${signed(proj.otherFlow)}</span></div>` : ''}
+        ${proj.endBalance !== null
+          ? `<div class="row"><span><b>Saldo projetado ao fim do mês</b></span><b class="${proj.endBalance >= 0 ? 'green' : 'red'}">${money(proj.endBalance)}</b></div>`
+          : '<div class="row"><span class="muted">Saldo ao fim do mês: além do horizonte de 12 meses da projeção.</span></div>'}
+      </div>
+      <div class="small muted" style="margin-top:10px">O que compõe a projeção, por dia:</div>
+      <div class="list">${items.length ? items.map(x => `
+        <div class="item">
+          <div class="item-info">${catIcon(x.category, x.type)}<strong>${esc(x.description)}</strong>
+            <small>dia ${x.day} · ${esc(x.category)} · ${esc(x.account || '')} · ${x.virtual ? '◐ projetada (ainda não gerada)' : '● já gerada'}</small></div>
+          <span class="item-amount ${x.type === 'income' ? 'green' : 'red'}">${x.type === 'income' ? '▲ +' : '▼ −'}${money(x.amount)}</span>
+        </div>`).join('') : '<div class="empty">Nenhuma recorrência ativa neste mês.</div>'}</div>
+      ${proj.items.length > 8 ? `<button type="button" class="btn small" data-proj-all="1" style="margin-top:10px">${showAll ? 'Mostrar menos' : `Ver todas (${proj.items.length})`}</button>` : ''}`;
+    return proj;
+  }
+
+  function renderNetWorth() {
+    const el = $('netWorthList');
+    if (!el) return;
+    const series = netWorthSeries(12);
+    const maxAbs = Math.max(1, ...series.map(x => Math.abs(x.netWorth)));
+    el.innerHTML = series.map((x, i) => {
+      const prev = i > 0 ? series[i - 1].netWorth : null;
+      const delta = prev === null ? null : r2(x.netWorth - prev);
+      const pct = Math.min(100, Math.abs(x.netWorth) / maxAbs * 100);
+      return `<div style="margin-top:10px">
+        <div class="row small"><span style="text-transform:capitalize">${esc(formatMonthLabel(x.month))}</span>
+          <span><b class="${x.netWorth >= 0 ? 'green' : 'red'}">${money(x.netWorth)}</b>
+          ${delta === null ? '' : `<span class="muted"> (${delta >= 0 ? '▲ +' : '▼ −'}${money(Math.abs(delta))})</span>`}</span></div>
+        <div class="bar${x.netWorth >= 0 ? '' : ' over'}"><span style="width:${pct.toFixed(1)}%"></span></div>
+        <div class="row small muted" style="margin-top:3px"><span>Contas ${money(x.accountsTotal)} · Metas sem reserva ${money(x.goalsTotal)}</span><span>Dívida de cartão −${money(x.cardDebt)}</span></div>
+      </div>`;
+    }).join('');
+  }
+
+  function renderPrintSummary() {
+    const el = $('printSummary');
+    if (!el) return null;
+    const sum = monthlySummary(selectedMonth);
+    const row = (label, value) => `<tr><td>${esc(label)}</td><td>${esc(value)}</td></tr>`;
+    el.innerHTML = `
+      <h1>Aureon — Resumo de ${esc(formatMonthLabel(sum.month))}</h1>
+      <div>Gerado em ${esc(today().split('-').reverse().join('/'))} · dados locais do aparelho</div>
+      <h2>Resultado do mês</h2>
+      <table>${row('▲ Receitas recebidas', money(sum.income))}${row('▼ Despesas pagas (inclui parcelas de cartão)', money(sum.expense))}
+      ${row('Resultado', money(sum.result))}${row('Taxa de economia', sum.savingRate.toFixed(1).replace('.', ',') + '%')}
+      ${row('Saldo das contas hoje', money(sum.accountsTotal))}
+      ${row('Patrimônio líquido (contas + metas sem reserva − dívida de cartão)', money(sum.netWorth.netWorth))}</table>
+      <h2>Comparação com ${esc(formatMonthLabel(sum.prevYear.month))}</h2>
+      <table>${row('Receitas', money(sum.prevYear.income))}${row('Despesas', money(sum.prevYear.expense))}${row('Resultado', money(sum.prevYear.result))}</table>
+      <h2>Despesas por categoria</h2>
+      <table>${sum.topExpenseCats.length ? sum.topExpenseCats.map(([c, v]) => row(c, money(v))).join('') : row('Sem despesas pagas', '—')}</table>
+      <h2>Receitas por categoria</h2>
+      <table>${sum.topIncomeCats.length ? sum.topIncomeCats.map(([c, v]) => row(c, money(v))).join('') : row('Sem receitas recebidas', '—')}</table>
+      <h2>Orçamento</h2>
+      <table>${sum.budgetRows.length ? sum.budgetRows.map(r => row(`${r.category}${r.alert === 'over' ? ' ⚠ acima' : r.alert === 'warn' ? ' ◐ atenção 80%+' : ''}`, `${money(r.spent)} de ${money(r.limit)}`)).join('') : row('Sem orçamento definido', '—')}</table>
+      <h2>Faturas do mês</h2>
+      <table>${sum.invoices.length ? sum.invoices.map(x => row(`${x.cardName} · vence ${x.due.split('-').reverse().join('/')}`, `${money(x.bill)} (pago ${money(x.paid)} · aberto ${money(x.open)})`)).join('') : row('Sem fatura neste mês', '—')}</table>
+      <h2>Metas</h2>
+      <table>${sum.goals.length ? sum.goals.map(g => row(`${g.name}${g.reserveAccount ? ' · reserva em ' + g.reserveAccount : ''}`, `${money(g.saved)} de ${money(g.target)}`)).join('') : row('Sem metas', '—')}</table>`;
+    return sum;
+  }
+  window.printMonthlySummary = () => {
+    renderPrintSummary();
+    if (typeof window.print === 'function') window.print();
+    else toast('Impressão indisponível neste navegador; o resumo foi preparado na página.', 'warn');
+  };
 
   function render() {
     try { renderNav(); } catch {}
@@ -3151,16 +3567,48 @@
     $('reportMonthBadge').textContent = mLabel;
     $('budgetMonthTitle').textContent = mLabel;
 
-    $('balance').textContent = money(bal);
-    $('balance').className = 'amount ' + (bal >= 0 ? 'green' : 'red');
-    $('incomeTotal').textContent = money(inc);
-    $('expenseTotal').textContent = money(out);
-    $('monthResult').textContent = money(res);
-    $('monthResult').className = 'amount ' + (res >= 0 ? 'green' : 'red');
+    const proj = monthProjection(selectedMonth);
+    if (proj) {
+      // Mês futuro: visão projetada (só leitura). Mês atual/passado: realizado.
+      const endBal = proj.endBalance !== null ? proj.endBalance : bal;
+      $('balanceLabel').textContent = 'Saldo projetado ao fim do mês';
+      $('balance').textContent = money(endBal);
+      $('balance').className = 'amount ' + (endBal >= 0 ? 'green' : 'red');
+      $('balanceSub').textContent = proj.endBalance !== null
+        ? '◐ PROJETADO · projeção de fluxo de caixa' : '◐ PROJETADO · além do horizonte de 12 meses';
+      $('incomeLabel').textContent = 'Receitas recorrentes projetadas';
+      $('incomeTotal').textContent = money(proj.recIncome);
+      $('incomeSub').textContent = '▲ Geradas + projetadas do mês';
+      $('expenseLabel').textContent = 'Despesas recorrentes + faturas';
+      $('expenseTotal').textContent = money(r2(proj.recExpense + proj.cardDue));
+      $('expenseSub').textContent = `▼ Recorrentes ${money(proj.recExpense)} · faturas previstas ${money(proj.cardDue)}`;
+      $('resultLabel').textContent = 'Resultado projetado do mês';
+      $('monthResult').textContent = (proj.result >= 0 ? '▲ +' : '▼ −') + money(Math.abs(proj.result));
+      $('monthResult').className = 'amount ' + (proj.result >= 0 ? 'green' : 'red');
+      $('resultSub').textContent = '◐ PROJETADO · nenhum lançamento criado';
+    } else {
+      $('balanceLabel').textContent = 'Saldo consolidado';
+      $('balance').textContent = money(bal);
+      $('balance').className = 'amount ' + (bal >= 0 ? 'green' : 'red');
+      $('balanceSub').textContent = 'Soma dos saldos atuais das contas';
+      $('incomeLabel').textContent = 'Receitas do mês';
+      $('incomeTotal').textContent = money(inc);
+      $('incomeSub').textContent = 'Entradas pagas no mês';
+      $('expenseLabel').textContent = 'Despesas do mês';
+      $('expenseTotal').textContent = money(out);
+      $('expenseSub').textContent = 'Saídas do mês (inclui parcelas de cartão)';
+      $('resultLabel').textContent = 'Resultado do mês';
+      $('monthResult').textContent = money(res);
+      $('monthResult').className = 'amount ' + (res >= 0 ? 'green' : 'red');
+      $('resultSub').textContent = 'Receitas menos despesas';
+    }
 
     // Ordenação real antes de pegar os 5 mais recentes
     $('recent').innerHTML = txHTML(sortTxDesc(data.tx).slice(0, 5));
-    $('categorySummary').innerHTML = catsHTML(m);
+    $('categorySummary').innerHTML = proj
+      ? catsHTML(proj.items.filter(x => x.type === 'expense').map(x => ({ ...x, status: 'paid' }))
+          .concat(cardCharges().filter(x => formatMonthKey(x.date) === selectedMonth)))
+      : catsHTML(m);
 
     // 5A.2: Movimentações desacopladas com paginação e cache por revisão
     renderMovements();
@@ -3210,6 +3658,8 @@
     renderDataTrust();
     renderDueAlerts();
     renderDashboardProjection();
+    renderFutureProjection();
+    renderNetWorth();
     renderTemplates();
     renderCardForecast();
     renderChart();
@@ -3334,6 +3784,13 @@
   };
 
   /* ===== Ações: Metas ===== */
+  function fillGoalReserveSelect(selected = '') {
+    const el = $('goalReserveAccount');
+    if (!el) return;
+    el.innerHTML = '<option value="">Sem conta vinculada (só acompanhamento)</option>'
+      + data.accounts.map(a => `<option value="${esc(a.name)}">${esc(a.name)}</option>`).join('');
+    el.value = data.accounts.some(a => a.name === selected) ? selected : '';
+  }
   window.openGoal = () => {
     editingGoalId = null;
     $('goalModalTitle').textContent = 'Nova meta';
@@ -3341,6 +3798,7 @@
     $('goalForm').reset();
     $('goalSaved').value = '0';
     $('goalSaved').disabled = false;
+    fillGoalReserveSelect('');
     modal('goalModal', true);
   };
   function openEditGoal(id) {
@@ -3354,6 +3812,7 @@
     $('goalSaved').value = String(g.saved).replace('.', ',');
     $('goalSaved').disabled = true;
     $('goalDeadline').value = g.deadline || '';
+    fillGoalReserveSelect(g.reserveAccount || '');
     modal('goalModal', true);
   }
 
@@ -3373,7 +3832,8 @@
     if (editingGoalId) {
       await journalBefore('Editar meta');
       const eg = data.goals.find(x => x.id === editingGoalId);
-      if (eg) { eg.name = $('goalName').value.trim(); eg.target = target; eg.deadline = $('goalDeadline').value || ''; }
+      if (eg) { eg.name = $('goalName').value.trim(); eg.target = target; eg.deadline = $('goalDeadline').value || '';
+        eg.reserveAccount = data.accounts.some(a => a.name === $('goalReserveAccount').value) ? $('goalReserveAccount').value : ''; }
       editingGoalId = null;
       await save();
       modal('goalModal', false);
@@ -3387,6 +3847,7 @@
       target,
       saved,
       deadline: $('goalDeadline').value || '',
+      reserveAccount: data.accounts.some(a => a.name === $('goalReserveAccount').value) ? $('goalReserveAccount').value : '',
       history: saved > 0 ? [{ id: uid(), date: today(), amount: saved, note: 'Saldo inicial' }] : []
     });
     await save();
@@ -3401,7 +3862,16 @@
     activeGoalAddId = id;
     $('goalAddForm').reset();
     fillAccountSelects();
-    $('goalAddSubtitle').textContent = `Meta: ${g.name} (Atual: ${money(g.saved)} de ${money(g.target)})`;
+    $('goalAddSubtitle').textContent = `Meta: ${g.name} (Atual: ${money(g.saved)} de ${money(g.target)})`
+      + (g.reserveAccount ? ` · ◈ reserva em ${g.reserveAccount}` : '');
+    const linked = !!g.reserveAccount && data.accounts.some(a => a.name === g.reserveAccount);
+    if ($('goalAsTx')) { $('goalAsTx').checked = linked; $('goalAsTx').disabled = linked; }
+    if ($('goalAsTxLabel')) $('goalAsTxLabel').textContent = linked
+      ? 'Registrar a transferência em Movimentações (obrigatório com conta de reserva)'
+      : 'Registrar também em Movimentações';
+    if ($('goalAddNote')) $('goalAddNote').textContent = linked
+      ? `Guardar transfere da conta escolhida para ${g.reserveAccount}; resgatar transfere de ${g.reserveAccount} para a conta escolhida. Se escolher a própria conta de reserva, só o valor guardado muda (o dinheiro já está lá).`
+      : '';
     modal('goalAddModal', true);
   }
 
@@ -3419,11 +3889,33 @@
         toast('O valor da retirada é maior que o guardado na meta.', 'warn');
         return;
       }
+      const linked = !!g.reserveAccount && data.accounts.some(a => a.name === g.reserveAccount);
+      const chosen = data.accounts.some(a => a.name === $('goalAccount').value) ? $('goalAccount').value : data.accounts[0].name;
+      if (linked && chosen !== g.reserveAccount) {
+        const sourceName = withdraw ? g.reserveAccount : chosen;
+        const source = data.accounts.find(a => a.name === sourceName);
+        if (source && v > accountBalance(source)) {
+          toast(`Saldo insuficiente em ${sourceName} (${money(accountBalance(source))}) para ${withdraw ? 'resgatar' : 'guardar'} ${money(v)}. Nada foi alterado.`, 'warn');
+          return;
+        }
+      }
       const delta = withdraw ? -v : v;
       g.saved = Math.round(((Number(g.saved) || 0) + delta) * 100) / 100;
       if (!Array.isArray(g.history)) g.history = [];
-      g.history.push({ id: uid(), date: today(), amount: delta, note: withdraw ? 'Retirada' : 'Aporte' });
-      if ($('goalAsTx').checked) {
+      g.history.push({ id: uid(), date: today(), amount: delta,
+        note: (withdraw ? 'Retirada' : 'Aporte') + (linked ? ` · reserva ${g.reserveAccount}` : '') });
+      if (linked) {
+        if (chosen !== g.reserveAccount) {
+          data.tx.push({
+            id: uid(), createdAt: new Date().toISOString(), type: 'transfer', amount: v,
+            description: (withdraw ? 'Resgate da meta: ' : 'Aporte à meta: ') + g.name,
+            category: 'Metas e reservas', date: today(),
+            account: withdraw ? g.reserveAccount : chosen,
+            toAccount: withdraw ? chosen : g.reserveAccount,
+            status: 'paid', goalId: g.id
+          });
+        }
+      } else if ($('goalAsTx').checked) {
         data.tx.push({
           id: uid(), createdAt: new Date().toISOString(), type: withdraw ? 'income' : 'expense', amount: v,
           description: (withdraw ? 'Resgate: ' : 'Aporte: ') + g.name,
@@ -3639,6 +4131,7 @@
         const oldName = acc.name;
         data.tx.forEach(x => { if (x.account === oldName) x.account = newName; if (x.toAccount === oldName) x.toAccount = newName; });
         data.recurring.forEach(x => { if (x.account === oldName) x.account = newName; });
+        data.goals.forEach(x => { if (x.reserveAccount === oldName) x.reserveAccount = newName; });
         acc.name = newName;
       }
       acc.opening = v;
@@ -3714,11 +4207,13 @@
     if (cat) $('budgetCategory').value = cat;
     const cur = data.budgets[$('budgetCategory').value];
     $('budgetAmount').value = cur > 0 ? String(cur).replace('.', ',') : '';
+    if ($('budgetRollover')) $('budgetRollover').checked = budgetRolloverOn($('budgetCategory').value);
     modal('budgetModal', true);
   };
   $('budgetCategory').onchange = () => {
     const cur = data.budgets[$('budgetCategory').value];
     $('budgetAmount').value = cur > 0 ? String(cur).replace('.', ',') : '';
+    if ($('budgetRollover')) $('budgetRollover').checked = budgetRolloverOn($('budgetCategory').value);
   };
   $('budgetForm').onsubmit = async e => {
     e.preventDefault();
@@ -3727,10 +4222,15 @@
     if (!raw) {
       if (data.budgets[cat] !== undefined) await journalBefore('Remover orçamento de ' + cat);
       delete data.budgets[cat];
+      if (data.budgetRollover) delete data.budgetRollover[cat];
     } else {
       const v = parseMoney(raw);
       if (!Number.isFinite(v) || v <= 0) { toast('Informe um valor válido maior que zero.', 'warn'); return; }
       data.budgets[cat] = v;
+      data.budgetRollover = data.budgetRollover || {};
+      if ($('budgetRollover') && $('budgetRollover').checked) {
+        if (!data.budgetRollover[cat]) data.budgetRollover[cat] = { since: formatMonthKey(new Date()) };
+      } else delete data.budgetRollover[cat];
     }
     await save();
     modal('budgetModal', false);
@@ -3892,6 +4392,7 @@
     if (monthNav) {
       const delta = Number(monthNav.dataset.monthNav);
       selectedMonth = delta === 0 ? formatMonthKey(new Date()) : addMonths(selectedMonth, delta);
+      futureProjectionExpanded = false;
       render();
       return;
     }
@@ -3970,6 +4471,24 @@
 
     const editBud = e.target.closest('[data-edit-budget]');
     if (editBud) { openBudget(editBud.dataset.editBudget); return; }
+    const projAll = e.target.closest('[data-proj-all]');
+    if (projAll) { futureProjectionExpanded = !futureProjectionExpanded; renderFutureProjection(); return; }
+    const rollCat = e.target.closest('[data-rollover-cat]');
+    if (rollCat) {
+      const cat = rollCat.dataset.rolloverCat;
+      data.budgetRollover = data.budgetRollover || {};
+      if (data.budgetRollover[cat]) {
+        await journalBefore('Desligar rollover de ' + cat);
+        delete data.budgetRollover[cat];
+        toast(`Rollover de ${cat} desligado.`);
+      } else {
+        data.budgetRollover[cat] = { since: formatMonthKey(new Date()) };
+        toast(`Rollover de ${cat} ligado: a sobra deste mês aumenta o limite do próximo.`);
+      }
+      await save();
+      render();
+      return;
+    }
     const togRec = e.target.closest('[data-toggle-rec]');
     if (togRec) {
       const x = data.recurring.find(i => i.id === togRec.dataset.toggleRec);
@@ -4015,6 +4534,7 @@
       }
       confirmAction('Remover conta', accountDeleteMessage(a), async () => {
         const entry = await journalBefore('Remover conta');
+        data.goals.forEach(x => { if (x.reserveAccount === a.name) x.reserveAccount = ''; });
         data.accounts = data.accounts.filter(x => x !== a);
         await save();
         render();
@@ -4592,7 +5112,7 @@
       'Isso apagará todos os lançamentos, metas, cartões e compras deste aparelho. Deseja continuar?',
       async () => {
         const previousData = data;
-        data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
+        data = { tx: [], goals: [], cards: [], purchases: [], recurring: [], templates: [], budgets: {}, budgetRollover: {}, accounts: defaultAccounts(), meta: {}, schema: SCHEMA };
         try {
           await clearAllStorage();
           loadFailed = false;
@@ -4623,7 +5143,10 @@
     getJournal: () => journalList, getSnapshots: () => snapshotList,
     getIntegrityReport: () => integrityReport, getStorageMigrated: () => storageMigrated, render,
     APP_VERSION, collectRawData, getLoadedAppVersion: () => loadedAppVersion, renderNav,
-    dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderDashboardProjection, renderTemplates, renderCardForecast, openPay };
+    dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderDashboardProjection, renderTemplates, renderCardForecast, openPay,
+    virtualRecurringForMonth, recurringTotalsForMonth, budgetMonthView, budgetCarryForMonth, budgetSpentForMonth,
+    monthProjection, netWorthAtMonth, netWorthSeries, monthlySummary, renderBudget, renderCards,
+    renderFutureProjection, renderNetWorth, renderPrintSummary, projectionEquationHTML, goalsHTML };
 
   /* ===== Inicialização ===== */
   if (!window.__AUREON_TEST__) {
