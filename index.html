@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Aureon v13.5.0 (Fase 3.4 Inteligência, sobre a v13.4.0): orçamento projeta recorrências virtuais em meses futuros + rollover opcional e alertas 80/100%; visão geral de mês futuro projetada (selo PROJETADO, só leitura); D1 conta da projeção fecha (saldo anterior + receitas recorrentes − despesas recorrentes − faturas + outros = saldo); D2 fatura vencida sinalizada em Cartões; metas ligadas a conta de reserva sem conta fantasma; patrimônio líquido ao longo do tempo; resumo mensal imprimível. Schema 5 inalterado; campos novos são opcionais (backup antigo abre sem migração). -->
+<!-- Aureon v13.6.0 (Fase 3.5 Acabamento, sobre a v13.5.0): acessibilidade (foco visível, aria-current, progressbar, gráfico descrito, contraste AA nos dois temas), microinterações com prefers-reduced-motion, estados vazios ilustrados, skeleton de abertura, tela Sobre (versão/schema/armazenamento), sincronização opcional por arquivo com detecção de conflito por revisão e decisão de modularização registrada. Schema 5 inalterado; nenhum campo novo obrigatório (backup antigo abre sem migração). -->
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
@@ -36,11 +36,11 @@
     --line: #D8D0BE;
     --text: #1C1A17;
     --muted: #6E675A;
-    --accent: #8A6D3B;
+    --accent: #7A5E2E;
     --lav: #6B5B9E;
     --income: #6B5B9E;
-    --red: #B04A52;
-    --gold: #8A6D3B;
+    --red: #9E3B44;
+    --gold: #7A5E2E;
     --danger-bg: #F7E3E4;
   }
   * { box-sizing: border-box; }
@@ -403,9 +403,32 @@
     #printSummary td:last-child, #printSummary th:last-child { text-align: right; font-variant-numeric: tabular-nums; }
   }
 
+  /* Fase 3.5: acessibilidade, microinterações e estados vazios */
+  .skip-link { position:absolute; left:-9999px; top:0; z-index:10000; background:var(--panel2); color:var(--text); border:1px solid var(--accent); border-radius:0 0 8px 0; padding:10px 14px; }
+  .skip-link:focus-visible { left:0; }
+  a:focus-visible, [tabindex]:focus-visible, textarea:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .page.active { animation: pageIn .22s ease both; }
+  @keyframes pageIn { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  .btn { transition: background .15s ease, transform .08s ease; }
+  .btn:active { transform: scale(.98); }
+  .empty::before { content:"◎"; display:block; font-size:20px; color:var(--accent); margin-bottom:6px; }
+  html[data-theme="light"] .hint { background:#F1E7D2; color:#4A3A1E; }
+  .skeleton { border:1px solid var(--line); border-radius:12px; padding:18px; margin:14px 0; }
+  .skeleton i { display:block; height:14px; border-radius:6px; background:var(--panel2); margin:10px 0; animation: skPulse 1.1s ease-in-out infinite alternate; }
+  @keyframes skPulse { from { opacity:.45; } to { opacity:1; } }
+  .about-grid { display:grid; grid-template-columns:auto 1fr; gap:6px 14px; font-size:13px; margin-top:10px; }
+  .about-grid dt { color:var(--muted); text-transform:uppercase; letter-spacing:.12em; font-size:10.5px; padding-top:2px; }
+  .about-grid dd { margin:0; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration:.001s !important; animation-iteration-count:1 !important; transition-duration:.001s !important; }
+    .page.active { animation:none; }
+    .btn:active { transform:none; }
+  }
+
 </style>
 </head>
 <body>
+<a class="skip-link" href="#dashboard">Pular para o conteúdo</a>
 <div class="app">
   <!-- Cabeçalho -->
   <header class="top">
@@ -429,7 +452,8 @@
   <nav class="nav" id="nav" aria-label="Navegação principal"></nav>
 
   <!-- DASHBOARD -->
-  <section class="page active" id="dashboard">
+  <div class="skeleton" id="bootSkeleton" role="status" aria-label="Carregando o Aureon"><i style="width:38%"></i><i style="width:72%"></i><i style="width:55%"></i></div>
+  <section class="page active" id="dashboard" aria-label="Início" tabindex="-1">
     <div class="heading">
       <div>
         <div class="greeting" id="greeting">Olá</div>
@@ -543,7 +567,7 @@
   </section>
 
   <!-- MOVIMENTAÇÕES -->
-  <section class="page" id="movements">
+  <section class="page" id="movements" aria-label="Movimentos" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Movimentações</h1>
@@ -607,7 +631,7 @@
   </section>
 
   <!-- METAS -->
-  <section class="page" id="goals">
+  <section class="page" id="goals" aria-label="Metas" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Metas financeiras</h1>
@@ -619,7 +643,7 @@
   </section>
 
   <!-- CARTÕES -->
-  <section class="page" id="cards">
+  <section class="page" id="cards" aria-label="Cartões" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Cartões de crédito</h1>
@@ -654,7 +678,7 @@
   </section>
 
   <!-- ORÇAMENTO -->
-  <section class="page" id="budget">
+  <section class="page" id="budget" aria-label="Orçamento" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Orçamento e recorrências</h1>
@@ -691,7 +715,7 @@
   </section>
 
   <!-- RELATÓRIOS -->
-  <section class="page" id="reports">
+  <section class="page" id="reports" aria-label="Relatórios" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Relatórios</h1>
@@ -778,7 +802,7 @@
   </section>
 
   <!-- DICAS -->
-  <section class="page" id="tips">
+  <section class="page" id="tips" aria-label="Dicas" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Dicas financeiras</h1>
@@ -789,7 +813,7 @@
   </section>
 
   <!-- BACKUP -->
-  <section class="page" id="backup">
+  <section class="page" id="backup" aria-label="Backup e configurações" tabindex="-1">
     <div class="heading">
       <div>
         <h1>Backup e configurações</h1>
@@ -843,10 +867,31 @@
         </label>
         <p class="muted small" id="testBackupResult" role="status"></p>
       </div>
+      <div class="card" id="aboutCard">
+        <strong>Sobre o Aureon</strong>
+        <dl class="about-grid" id="aboutGrid">
+          <dt>Versão</dt><dd id="aboutVersion">Aureon v13.6.0</dd>
+          <dt>Schema</dt><dd id="aboutSchema">5 (aceita backup schema 4; recusa schema futuro)</dd>
+          <dt>Armazenamento</dt><dd id="aboutStorage">verificando…</dd>
+          <dt>Revisão</dt><dd id="aboutRevision">—</dd>
+          <dt>Registros</dt><dd id="aboutRecords">—</dd>
+          <dt>Atualizado</dt><dd id="aboutUpdated">—</dd>
+          <dt>Identidade</dt><dd>Noir instrument (escuro) + Warm paper ledger (claro), logo orbital</dd>
+        </dl>
+        <p class="muted small">Decisão de modularização (Fase 3.5): manter o arquivo único enquanto ele for auditável de ponta a ponta; modularizar com build simples — gerando o mesmo arquivo final — só quando a revisão de uma fase deixar de caber numa leitura completa. Registrado no README/CHANGELOG do repositório.</p>
+      </div>
+      <div class="card">
+        <strong>Sincronização por arquivo (opcional)</strong>
+        <p class="muted small">Sem servidor nosso: exporte o arquivo de sincronização para uma pasta sua (Drive, OneDrive, pendrive) e restaure no outro aparelho. A restauração compara a <b>revisão</b> dos dados: arquivo mais antigo avisa; mesma revisão com conteúdo diferente é tratada como <b>conflito</b> (edição nos dois aparelhos) e nada é substituído sem sua confirmação — o estado anterior fica no diário.</p>
+        <div class="actions">
+          <button class="btn" type="button" onclick="exportSyncFile()">Exportar arquivo de sincronização</button>
+        </div>
+        <p class="muted small" id="syncStatus" role="status"></p>
+      </div>
       <div class="card">
         <strong>Privacidade e armazenamento</strong>
         <p class="muted small">Sem conta, servidor ou envio automático. O IndexedDB é a fonte única dos dados; o localStorage guarda apenas um cache carimbado com a revisão (ou vira a fonte somente se o IndexedDB estiver indisponível).</p>
-        <p class="muted small" id="appVersionLine">Aureon v13.5.0 · schema 5</p>
+        <p class="muted small" id="appVersionLine">Aureon v13.6.0 · schema 5</p>
         <div class="hint">Importante: limpar os dados do navegador pode apagar os registros. Faça backups periódicos.</div>
         <div style="height:14px"></div>
         <strong>Recuperação</strong>
@@ -1397,7 +1442,7 @@
   let loadFailed = false;
   let baseRevision = 0;
   const SCHEMA = 5;
-  const APP_VERSION = '13.5.0'; // Fase 3.4 Inteligência sobre a v13.4.0
+  const APP_VERSION = '13.6.0'; // Fase 3.5 Acabamento sobre a v13.5.0
   let loadedAppVersion = ''; // versão que gravou os dados lidos ao abrir ('' = anterior ao carimbo)
   let movementLimit = 100;
   let searchDebounceTimer = null;
@@ -2158,10 +2203,10 @@
   /* ===== Navegação e Modais ===== */
   function renderNav() {
     $('nav').innerHTML = pages
-      .map(([id, ic, n]) => `<button type="button" data-page="${id}" class="${id === activePage ? 'active' : ''}">${ic} ${n}</button>`)
+      .map(([id, ic, n]) => `<button type="button" data-page="${id}" class="${id === activePage ? 'active' : ''}"${id === activePage ? ' aria-current="page"' : ''}><span aria-hidden="true">${ic}</span> ${n}</button>`)
       .join('');
     $('bottom').innerHTML = pages
-      .map(([id, ic, n]) => `<button type="button" data-page="${id}" class="${id === activePage ? 'active' : ''}"><span>${ic}</span>${n}</button>`)
+      .map(([id, ic, n]) => `<button type="button" data-page="${id}" class="${id === activePage ? 'active' : ''}"${id === activePage ? ' aria-current="page"' : ''}><span aria-hidden="true">${ic}</span>${n}</button>`)
       .join('');
     document.querySelectorAll('[data-page]').forEach(b => {
       b.onclick = () => go(b.dataset.page);
@@ -2575,13 +2620,13 @@
             <b>${money(val)}</b>
           </div>
           <div class="goal-ring">
-            <svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="${pct.toFixed(0)}% da meta">
+            <svg width="86" height="86" viewBox="0 0 86 86" role="img" aria-label="${esc(name)}: ${pct.toFixed(0)}% do total, ${money(val)}">
               <circle cx="43" cy="43" r="36" fill="none" stroke="var(--line)" stroke-width="6"/>
               <circle cx="43" cy="43" r="36" fill="none" stroke="var(--accent)" stroke-width="6" stroke-linecap="round"
                 stroke-dasharray="${(2*Math.PI*36).toFixed(1)}" stroke-dashoffset="${(2*Math.PI*36*(1-pct/100)).toFixed(1)}" transform="rotate(-90 43 43)"/>
               <text x="43" y="48" text-anchor="middle" fill="var(--text)" font-size="17" font-weight="650">${pct.toFixed(0)}%</text>
             </svg>
-            <div style="flex:1"><div class="bar"><span style="width:${pct}%"></span></div></div>
+            <div style="flex:1"><div class="bar" role="progressbar" aria-label="${esc(name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}"><span style="width:${pct}%"></span></div></div>
           </div>
         </div>
       `;
@@ -2614,7 +2659,7 @@
             <strong>${esc(g.name)}</strong>
             <span class="tag">${pct.toFixed(0)}%</span>
           </div>
-          <div class="bar"><span style="width:${pct}%"></span></div>
+          <div class="bar" role="progressbar" aria-label="Progresso da meta ${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}"><span style="width:${pct}%"></span></div>
           <div class="row small" style="margin-top:9px">
             <span class="green">${money(saved)}</span>
             <span class="muted">Meta: ${money(g.target)}</span>
@@ -2663,7 +2708,8 @@
     const Y = v => H - P - (v / max) * (H - 2 * P);
     const line = pts => pts.map((v, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ');
     const grid = [0, .25, .5, .75, 1].map(f => `<line x1="${P}" x2="${W - P}" y1="${Y(max * f)}" y2="${Y(max * f)}" stroke="var(--line)" stroke-width="1"/><text x="2" y="${Y(max * f) + 3}" fill="var(--muted)" font-size="9">${f === 0 ? '0' : Math.round(max * f / 1000) + 'k'}</text>`).join('');
-    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fluxo acumulado do mês: receitas ${money(accI)}, despesas ${money(accO)}">
+    $('chart').innerHTML = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Fluxo acumulado de ${esc(formatMonthLabel(selectedMonth))}: receitas ${money(accI)}, despesas ${money(accO)}, resultado ${money(accI - accO)}">
+      <title>Fluxo acumulado do mês</title><desc>▲ Receitas acumuladas ${money(accI)}; ▼ despesas acumuladas ${money(accO)}.</desc>
       ${grid}
       <path d="${line(ptsO)}" fill="none" stroke="var(--red)" stroke-width="1.6" stroke-dasharray="5 4"/>
       <path d="${line(ptsI)}" fill="none" stroke="var(--lav)" stroke-width="2.2"/>
@@ -3629,7 +3675,7 @@
           <div class="item-info">
             <strong>${esc(g.name)}</strong>
             <small>${money(g.saved)} de ${money(g.target)} · faltam ${money(Math.max(0,(Number(g.target)||0)-(Number(g.saved)||0)))}</small>
-            <div class="bar"><span style="width:${pct}%"></span></div>
+            <div class="bar" role="progressbar" aria-label="Progresso da meta ${esc(g.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct.toFixed(0)}"><span style="width:${pct}%"></span></div>
           </div>
         </div>
       `;
@@ -3646,6 +3692,7 @@
     renderReports();
 
     renderImportBatches();
+    try { renderAbout(); } catch {}
     const bs = $('backupStatus');
     if (bs) {
       const last = data.meta && data.meta.lastBackupAt;
@@ -4624,6 +4671,58 @@
     setTimeout(() => URL.revokeObjectURL(u), 5000);
   }
 
+  /* ===== Fase 3.5: sincronização por arquivo + tela Sobre =====
+     Conflito detectado por revisão (meta.revision) e conteúdo: mesma revisão
+     com somas de integridade diferentes = edição nos dois aparelhos. Nada é
+     substituído sem confirmação; o estado anterior entra no diário. */
+  function syncConflict(current, incoming) {
+    const curRev = Number(current && current.meta && current.meta.revision) || 0;
+    const inRev = Number(incoming && incoming.meta && incoming.meta.revision) || 0;
+    const curAt = (current && current.meta && current.meta.updatedAt) || '';
+    const inAt = (incoming && incoming.meta && incoming.meta.updatedAt) || '';
+    let kind = 'newer';
+    if (inRev < curRev) kind = 'older';
+    else if (inRev === curRev) {
+      const a = JSON.stringify(integrityOf(current || {}));
+      const b = JSON.stringify(integrityOf(incoming || {}));
+      kind = a === b ? 'same' : 'conflict';
+    }
+    return { kind, curRev, inRev, curAt, inAt };
+  }
+  function syncConflictMessage(c) {
+    if (c.kind === 'older') return ` ⚠ ATENÇÃO: este arquivo é mais antigo (revisão ${c.inRev}) que os dados atuais deste aparelho (revisão ${c.curRev}). Restaurar volta no tempo; o estado atual fica no diário.`;
+    if (c.kind === 'conflict') return ` ⚠ CONFLITO DE SINCRONIZAÇÃO: arquivo e aparelho estão na mesma revisão ${c.curRev}, mas com conteúdo diferente — houve edição nos dois lados. Restaurar substitui os dados deste aparelho pelos do arquivo (o estado atual fica no diário para desfazer). Confira datas e contagens antes de confirmar.`;
+    if (c.kind === 'same') return ` ✓ Este arquivo está na mesma revisão ${c.curRev} e com o mesmo conteúdo dos dados atuais; restaurar não muda nada.`;
+    return ` ✓ Arquivo mais novo: revisão ${c.inRev} contra ${c.curRev} neste aparelho.`;
+  }
+  window.exportSyncFile = async () => {
+    data.meta = { ...(data.meta || {}), lastBackupAt: new Date().toISOString() };
+    const fallbackSnapshot = JSON.parse(JSON.stringify(data));
+    let saved = false;
+    try { await save(); saved = true; } catch (e) { /* exporta o snapshot íntegro mesmo assim */ }
+    const syncData = saved ? JSON.parse(JSON.stringify(data)) : fallbackSnapshot;
+    const rev = Number(syncData.meta && syncData.meta.revision) || 0;
+    const json = JSON.stringify({ version: SCHEMA, exportedAt: new Date().toISOString(), aureonSync: 1, revision: rev, data: syncData }, null, 2);
+    download(`aureon-sync-rev${rev}.json`, json, 'application/json');
+    const st = $('syncStatus');
+    if (st) st.textContent = `✓ Arquivo de sincronização exportado (revisão ${rev}). Guarde na sua pasta de nuvem e restaure no outro aparelho pela opção "Restaurar backup JSON" acima.`;
+    render();
+  };
+  function renderAbout() {
+    const v = $('aboutVersion'); if (!v) return;
+    v.textContent = `Aureon v${APP_VERSION}`;
+    const st = $('aboutStorage');
+    if (st) st.textContent = useIDB() ? 'IndexedDB neste aparelho (fonte única; localStorage é cache carimbado)' : 'localStorage neste aparelho (fallback; IndexedDB indisponível)';
+    const rv = $('aboutRevision');
+    if (rv) rv.textContent = String(Number(data.meta && data.meta.revision) || baseRevision || 0);
+    const rc = $('aboutRecords');
+    if (rc) rc.textContent = `${recordCount(data)} registros (${data.tx.length} lançamentos, ${data.goals.length} metas, ${data.cards.length} cartões, ${data.purchases.length} compras, ${data.recurring.length} recorrências, ${data.accounts.length} contas)`;
+    const up = $('aboutUpdated');
+    if (up) up.textContent = data.meta && data.meta.updatedAt ? new Date(data.meta.updatedAt).toLocaleString('pt-BR') : 'ainda sem salvamento registrado';
+    const sk = $('bootSkeleton'); if (sk) sk.remove();
+  }
+
+
   window.backup = async () => {
     data.meta = { ...(data.meta || {}), lastBackupAt: new Date().toISOString() };
     // Se a persistência funcionar, exporta também a revisão/updatedAt recém-gravados.
@@ -5050,8 +5149,7 @@
       confirmAction(
         'Restaurar backup',
         `Restaurar ${d.tx.length} lançamentos, ${d.goals.length} metas, ${d.cards.length} cartões e ${d.purchases.length} compras? Os dados atuais serão substituídos.` +
-        ((d.meta && d.meta.updatedAt && data.meta && data.meta.updatedAt && d.meta.updatedAt < data.meta.updatedAt)
-          ? ' ATENÇÃO: este arquivo é mais antigo que os dados atuais deste aparelho.' : ''),
+        syncConflictMessage(syncConflict(data, d)),
         async () => {
           await journalBefore('Restaurar backup (substitui os dados atuais)');
           normalizeData(d);
@@ -5146,7 +5244,8 @@
     dueAlerts, cardInvoiceForecast, lastRepeatableTx, upsertTemplate, renderDueAlerts, renderDashboardProjection, renderTemplates, renderCardForecast, openPay,
     virtualRecurringForMonth, recurringTotalsForMonth, budgetMonthView, budgetCarryForMonth, budgetSpentForMonth,
     monthProjection, netWorthAtMonth, netWorthSeries, monthlySummary, renderBudget, renderCards,
-    renderFutureProjection, renderNetWorth, renderPrintSummary, projectionEquationHTML, goalsHTML };
+    renderFutureProjection, renderNetWorth, renderPrintSummary, projectionEquationHTML, goalsHTML,
+    syncConflict, syncConflictMessage, renderAbout, go };
 
   /* ===== Inicialização ===== */
   if (!window.__AUREON_TEST__) {
