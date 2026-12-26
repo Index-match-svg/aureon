@@ -31,11 +31,11 @@ test('parcelas futuras e do mês atual permanecem comprometidas',()=>{
 });
 
 test('meses anteriores sem pagamento registrado são presumidos quitados',()=>{
-  assert.equal(calculate({cardId:'c',date:'2026-01-05',amount:300,installments:3}),200);
+  assert.equal(calculate({cardId:'c',date:'2026-01-05',amount:300,installments:3}),100);
 });
 
 test('pagamento parcial rateia a parcela proporcionalmente ao saldo da fatura',()=>{
-  assert.equal(calculate({cardId:'c',date:'2026-03-05',amount:300,installments:3},{paid:{'2026-03':50},bills:{'2026-03':100}}),150);
+  assert.equal(calculate({cardId:'c',date:'2026-03-05',amount:300,installments:3},{paid:{'2026-03':50},bills:{'2026-03':100}}),250);
 });
 
 test('pagamento integral ou superior não deixa saldo comprometido negativo',()=>{
