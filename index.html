@@ -2226,6 +2226,7 @@
   const {
     purchaseInstallmentForMonth, instAmount, dueDate, billingMonth, validateInvoicePayment
   } = window.AureonCardDates;
+  const CB = window.AureonCardBalance;
 
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
