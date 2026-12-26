@@ -82,3 +82,23 @@ test('não altera as linhas ou os lançamentos existentes', () => {
   assert.deepEqual(rows, originalRows);
   assert.deepEqual(pending, originalPending);
 });
+
+test('detecta duplicidade CSV x OFX por conteúdo, com externalId diferente', () => {
+  const existing = [{ externalId: 'csv-2026-12-10-50.00-Mercado-0', origin: 'csv', date: '2026-12-10', amount: 50, description: 'Mercado São José', status: 'paid' }];
+  assert.equal(classifyImportRow({ externalId: 'FITID123', date: '2026-12-10', amount: -50, description: 'MERCADO SAO JOSE' }, existing), 'duplicate');
+  assert.equal(classifyImportRow({ externalId: 'FITID124', date: '2026-12-10', amount: -51, description: 'Mercado São José' }, existing), 'new');
+  assert.equal(classifyImportRow({ externalId: 'FITID125', date: '2026-12-11', amount: -50, description: 'Mercado São José' }, existing), 'new');
+});
+
+test('conteúdo idêntico a lançamento manual não é duplicidade', () => {
+  const manual = [{ date: '2026-12-10', amount: 50, description: 'Mercado', status: 'paid' }];
+  assert.equal(classifyImportRow({ externalId: 'FITID9', date: '2026-12-10', amount: -50, description: 'Mercado' }, manual), 'new');
+});
+
+test('lote detecta duplicidade de conteúdo dentro do próprio lote', () => {
+  const rows = [
+    { externalId: 'csv-a', date: '2026-12-10', amount: -50, description: 'Mercado' },
+    { externalId: 'FITID-b', date: '2026-12-10', amount: -50, description: 'mercado' }
+  ];
+  assert.deepEqual(classifyImportRows(rows), ['new', 'duplicate']);
+});
