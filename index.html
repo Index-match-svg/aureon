@@ -1286,6 +1286,7 @@
 <script src="js/finance/budget-rules.js"></script>
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
+<script src="js/finance/purchase-rules.js"></script>
 <script>
 
 (() => {
@@ -2277,17 +2278,10 @@
   const paidInvoiceMonths = cardId => new Set(data.tx
     .filter(x => x.type === 'transfer' && x.toCard === cardId && x.status !== 'pending' && x.cardMonth)
     .map(x => x.cardMonth));
-  function purchaseMonths(p) {
-    const n = Math.max(1, Number(p.installments) || 1);
-    const start = p.month || formatMonthKey(p.date);
-    return Array.from({ length: n }, (_, i) => addMonths(start, i));
-  }
+  const { purchaseMonths } = window.AureonPurchaseRules;
   // Compra com parcela em fatura já paga não pode mudar valor/data/parcelas/cartão:
   // isso reabriria a fatura paga ou duplicaria o pagamento.
-  function purchaseHasPaidInvoice(p) {
-    const paid = paidInvoiceMonths(p.cardId);
-    return purchaseMonths(p).some(k => paid.has(k));
-  }
+  const purchaseHasPaidInvoice = p => window.AureonPurchaseRules.purchaseHasPaidInvoice(p, data.tx);
   // Validação do pagamento de fatura fornecida pelo módulo financeiro de cartão.
   function accountDeleteMessage(a) {
     const opening = Number(a.opening) || 0;
