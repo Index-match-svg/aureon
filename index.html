@@ -1294,6 +1294,7 @@
 <script src="js/finance/invoice-state.js"></script>
 <script src="js/finance/account-balance.js"></script>
 <script src="js/finance/goal-rules.js"></script>
+<script src="js/finance/movement-filters.js"></script>
 <script>
 
 (() => {
@@ -2855,21 +2856,10 @@
   }
 
 
-  const normalizeMovementSearch = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  function filterMovementTransactions(transactions, filters, monthKey) {
-    const query = normalizeMovementSearch(filters.query);
-    return transactions.filter(x => {
-      const okType = filters.type === 'all' || x.type === filters.type;
-      const okCategory = filters.category === 'all' || x.category === filters.category;
-      const okStatus = filters.status === 'all' || (x.status || 'paid') === filters.status;
-      const okPeriod = filters.period !== 'month' || formatMonthKey(x.date) === monthKey;
-      const dateBR = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || ''))
-        ? String(x.date).split('-').reverse().join('/') : '';
-      const amountBR = Number.isFinite(Number(x.amount)) ? money(Number(x.amount)) : '';
-      const searchable = normalizeMovementSearch(`${x.description || ''} ${x.category || ''} ${x.account || ''} ${x.amount || ''} ${amountBR} ${x.date || ''} ${dateBR} ${x.toAccount || ''}`);
-      return okType && okCategory && okStatus && okPeriod && (!query || searchable.includes(query));
-    });
-  }
+  const MF = window.AureonMovementFilters;
+  const normalizeMovementSearch = MF.normalizeMovementSearch;
+  const filterMovementTransactions = (transactions, filters, monthKey) =>
+    MF.filterMovementTransactions(transactions, filters, monthKey, { formatMonthKey, money });
 
   let movementFilterKey = '';
   function renderMovements() {
