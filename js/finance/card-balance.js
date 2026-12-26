@@ -21,7 +21,7 @@
       const index = installmentIndex(p, monthKey, deps);
       if (index < 0) return;
       const cents = Math.max(0, Math.round(deps.installmentAmount(p, index) * 100));
-      if (cents) rows.push({ purchase: p, id: String(p.id || ''), cents });
+      if (cents) rows.push({ purchase: p, id: String(p.id || ''), cents, order: rows.length });
     });
     const totalCents = rows.reduce((sum, row) => sum + row.cents, 0);
     if (!rows.length || billCents <= 0 || totalCents <= 0) return new Map();
@@ -36,7 +36,7 @@
     let remainder = Math.max(0, Math.min(openCents,
       openCents - allocations.reduce((sum, row) => sum + row.allocated, 0)));
     allocations.sort((a, b) => b.remainder - a.remainder
-      || a.id.localeCompare(b.id) || a.index - b.index);
+      || a.id.localeCompare(b.id) || a.order - b.order);
     for (let i = 0; i < remainder; i++) allocations[i % allocations.length].allocated++;
     return new Map(allocations.map(row => [row.purchase, row.allocated]));
   }
