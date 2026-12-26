@@ -1285,6 +1285,7 @@
 <script src="js/finance/recurring-rules.js"></script>
 <script src="js/finance/budget-rules.js"></script>
 <script src="js/finance/category-rules.js"></script>
+<script src="js/finance/sum-paid.js"></script>
 <script>
 
 (() => {
@@ -1292,7 +1293,9 @@
   const R = window.AureonRecurringRules;
   const B = window.AureonBudgetRules;
   const C = window.AureonCategoryRules;
+  const SP = window.AureonSumPaid;
   if (!C) throw new Error('AureonCategoryRules não foi carregado.');
+  if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
 
@@ -2209,8 +2212,7 @@
   };
 
   /* ===== Cálculos Financeiros ===== */
-  const sumPaid = (arr, type) =>
-    Math.round(arr.filter(x => x.type === type && x.status !== 'pending').reduce((a, x) => a + (Number(x.amount) || 0), 0) * 100) / 100;
+  const sumPaid = (...args) => SP.sumPaid(...args);
 
   const monthTx = (key = selectedMonth) =>
     allTxView().filter(x => formatMonthKey(x.date) === key);
