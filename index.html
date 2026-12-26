@@ -3117,8 +3117,11 @@
       budgetRows: budget.rows.filter(r => r.base > 0),
       goals: (data.goals || []).map(g => ({ name: g.name, saved: Number(g.saved) || 0,
         target: Number(g.target) || 0, reserveAccount: g.reserveAccount || '' })),
-      invoices: (data.cards || []).map(c => ({ cardName: c.name, ...cardInvoiceState(c, mk) }))
-        .filter(x => x.bill > 0),
+      invoices: (data.cards || []).map(c => {
+        const invoice = cardInvoiceState(c, mk);
+        return { cardName: c.name, bill: invoice.bill, paid: invoice.paid,
+          due: invoice.due, open: invoice.open };
+      }).filter(x => x.bill > 0),
       prevYear: { month: prevYear, income: sumPaid(py, 'income'), expense: sumPaid(py, 'expense'),
         result: r2(sumPaid(py, 'income') - sumPaid(py, 'expense')) }
     };
