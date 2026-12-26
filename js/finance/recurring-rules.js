@@ -14,7 +14,7 @@
     if (!U.isValidMonth(month)) return '';
     const [year, monthNumber] = month.split('-').map(Number);
     const lastDay = new Date(year, monthNumber, 0).getDate();
-    const safeDay = Math.min(Math.max(1, Number(day) || 1), lastDay);
+    const safeDay = Math.min(Number(day) || 1, lastDay);
     return month + '-' + String(safeDay).padStart(2, '0');
   }
 
