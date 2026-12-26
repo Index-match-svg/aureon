@@ -39,8 +39,7 @@ test('pagamento efetivo integral marca a fatura como paga', () => {
 test('pagamento acima do valor não cria saldo negativo', () => {
   const state = make({ paid: 120, committed: 120 });
   assert.equal(state.open, 0);
-  assert.equal(state.status, 'agendada');
-  assert.equal(make({ bill: 10, paid: 12, committed: 12 }).status, 'paga');
+  assert.equal(state.status, 'paga');
 });
 
 test('fatura sem parcelas mantém estado sem-fatura', () => {
@@ -65,5 +64,6 @@ test('valores monetários são consolidados em centavos', () => {
 test('fatura totalmente comprometida com pagamento acima da fatura não fica negativa', () => {
   const state = make({ bill: 10, paid: 8, committed: 12 });
   assert.equal(state.open, 0);
-  assert.equal(state.status, 'paga');
+  assert.equal(state.status, 'agendada');
+  assert.equal(make({ bill: 10, paid: 12, committed: 12 }).status, 'paga');
 });
