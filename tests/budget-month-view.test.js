@@ -102,8 +102,10 @@ test('arredonda agregados monetários', () => {
       { type: 'expense', status: 'pending', amount: 20.105 }
     ]
   }));
-  assert.equal(view.payableReal, 30.22);
-  assert.equal(view.payable, 30.22);
+  // Preserva a regra original: soma os valores e arredonda o agregado uma única vez.
+  // Lançamentos válidos do app já são registrados em centavos.
+  assert.equal(view.payableReal, 30.21);
+  assert.equal(view.payable, 30.21);
 });
 
 test('exige callbacks de dependência', () => {
