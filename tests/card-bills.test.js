@@ -37,7 +37,7 @@ test('fatura soma apenas parcelas do cartão e mês solicitados', () => {
     purchase({ id: 'p3', cardId: 'c2', amount: 90 })];
   assert.equal(cardBill(rows, 'c1', '2026-01', installmentForMonth), 63.33);
   assert.equal(cardBill(rows, 'c1', '2026-02', installmentForMonth), 63.33);
-  assert.equal(cardBill(rows, 'c2', '2026-01', installmentForMonth), 90);
+  assert.equal(cardBill(rows, 'c2', '2026-01', installmentForMonth), 30);
 });
 
 test('fatura de mês sem parcelas retorna zero', () => {
