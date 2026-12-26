@@ -61,13 +61,13 @@ test('soma recorrências virtuais somente em mês futuro', () => {
 
 test('calcula limite, percentual e alerta com rollover', () => {
   const view = budgetMonthView(make({
-    spentForCategory: () => ({ real: 80, virtual: 0, total: 80 }),
+    spentForCategory: () => ({ real: 96, virtual: 0, total: 96 }),
     carryForCategory: () => 20,
     rolloverEnabled: () => true
   }));
   const row = view.rows[0];
   assert.equal(row.limit, 120);
-  assert.equal(row.pct, 80 / 120 * 100);
+  assert.equal(row.pct, 96 / 120 * 100);
   assert.equal(row.alert, 'warn');
   assert.equal(row.rollover, true);
   assert.equal(row.carry, 20);
