@@ -84,3 +84,16 @@ test('rateio é independente da ordem das compras e mantém soma em centavos', (
   assert.equal(sumFor(purchases), 2000);
   assert.equal(sumFor(purchases.slice().reverse()), 2000);
 });
+
+
+test('rateio identifica a compra correta mesmo com outras parcelas fora da fatura', () => {
+  const old = { id: 'old', cardId: 'c', date: '2026-01-05', amount: 10, installments: 1 };
+  const purchases = [old, ...['a', 'b', 'c'].map(id => ({
+    id, cardId: 'c', date: '2026-03-05', amount: 10, installments: 1
+  }))];
+  const active = purchases.slice(1);
+  const remaining = active.map(p => calculate(p, {
+    purchases, paid: { '2026-03': 10 }, bills: { '2026-03': 30 }
+  }));
+  assert.deepEqual(remaining, [6.67, 6.67, 6.66]);
+});
