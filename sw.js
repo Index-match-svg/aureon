@@ -1,17 +1,31 @@
 // Aureon v13.6.0 — rede primeiro para as páginas HTML (com retorno offline) e cache isolado.
 // Cada página tem sua própria chave de cache: recuperacao.html nunca sobrescreve o index.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0-phase2-category';
+const CACHE = 'aureon-v14.0.0-phase2-sum-paid';
+const REQUIRED = [
+  './index.html',
+  './js/core/utils.js',
+  './js/finance/card-dates.js',
+  './js/finance/recurring-rules.js',
+  './js/finance/budget-rules.js',
+  './js/finance/category-rules.js',
+  './js/finance/sum-paid.js'
+];
 const ASSETS = [
-  './js/finance/card-dates.js', './js/finance/recurring-rules.js', './js/finance/budget-rules.js', './js/finance/category-rules.js',
-  './js/core/utils.js','./index.html', './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+  ...REQUIRED,
+  './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
       .then(async cache => {
-        await cache.add('./index.html');
-        await Promise.allSettled(ASSETS.filter(a => a !== './index.html').map(a => cache.add(a)));
+        // A instalação só é concluída se a página e todos os módulos de runtime
+        // estiverem disponíveis. Isso evita ativar um SW que deixe o app
+        // permanentemente em "Iniciando..." quando aberto sem rede.
+        await cache.addAll(REQUIRED);
+        // Recursos auxiliares podem falhar sem comprometer a inicialização offline.
+        await Promise.allSettled(ASSETS.filter(a => !REQUIRED.includes(a)).map(a => cache.add(a)));
       })
       .then(() => self.skipWaiting())
   );
