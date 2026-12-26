@@ -1287,6 +1287,7 @@
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
+<script src="js/finance/card-payments.js"></script>
 <script>
 
 (() => {
@@ -2268,16 +2269,11 @@
     return out;
   }
   const allTxView = () => data.tx.concat(cardCharges());
-  // Pagamento com data futura ainda não pagou nada: não conta como fatura paga nem sai do saldo.
-  const cardPayments = (cardId, key) => data.tx.filter(x => x.type === 'transfer' && x.toCard && x.status !== 'pending'
-    && x.date <= today() && (!cardId || x.toCard === cardId) && (!key || x.cardMonth === key));
-  // Inclui pagamentos agendados (data futura): impede pagar a mesma fatura duas vezes.
-  const cardCommittedTotal = (cardId, key) => data.tx
-    .filter(x => x.type === 'transfer' && x.toCard === cardId && x.status !== 'pending' && x.cardMonth === key)
-    .reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
-  const paidInvoiceMonths = cardId => new Set(data.tx
-    .filter(x => x.type === 'transfer' && x.toCard === cardId && x.status !== 'pending' && x.cardMonth)
-    .map(x => x.cardMonth));
+  // Regras puras de pagamentos: data efetiva e compromisso são conceitos distintos.
+  const CP = window.AureonCardPayments;
+  const cardPayments = (cardId, key) => CP.paymentsFor(data.tx, cardId, key, today());
+  const cardCommittedTotal = (cardId, key) => CP.committedTotal(data.tx, cardId, key);
+  const paidInvoiceMonths = cardId => CP.paidInvoiceMonths(data.tx, cardId);
   const { purchaseMonths } = window.AureonPurchaseRules;
   // Compra com parcela em fatura já paga não pode mudar valor/data/parcelas/cartão:
   // isso reabriria a fatura paga ou duplicaria o pagamento.
