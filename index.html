@@ -1285,6 +1285,7 @@
 <script src="js/finance/recurring-rules.js"></script>
 <script src="js/finance/recurring-projection.js"></script>
 <script src="js/finance/budget-rules.js"></script>
+<script src="js/finance/budget-spending.js"></script>
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
@@ -1305,11 +1306,13 @@
   const R = window.AureonRecurringRules;
   const RP = window.AureonRecurringProjection;
   const B = window.AureonBudgetRules;
+  const BS = window.AureonBudgetSpending;
   const C = window.AureonCategoryRules;
   const SP = window.AureonSumPaid;
   if (!C) throw new Error('AureonCategoryRules não foi carregado.');
   if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
+  if (!BS) throw new Error('AureonBudgetSpending não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
   if (!RP) throw new Error('AureonRecurringProjection não foi carregado.');
 
@@ -2923,29 +2926,21 @@
   // Gasto da categoria no mês: realizado/pendente real (inclui parcela de
   // cartão) + recorrência virtual, só em mês futuro (passado não se reescreve).
   function budgetSpentForMonth(mk, cat) {
-    const real = r2(monthTx(mk).filter(x => x.type === 'expense' && (x.category || 'Outros') === cat)
-      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    const virtual = mk > formatMonthKey(new Date())
-      ? r2(virtualRecurringForMonth(mk).filter(x => x.type === 'expense' && x.category === cat)
-          .reduce((a, x) => a + x.amount, 0))
-      : 0;
-    return { real, virtual, total: r2(real + virtual) };
+    const currentMonth = formatMonthKey(new Date());
+    const virtual = mk > currentMonth ? virtualRecurringForMonth(mk) : [];
+    return BS.budgetSpentForMonth(monthTx(mk), virtual, mk, currentMonth, cat, r2);
   }
   // Rollover: a sobra (limite efetivo − gasto, só se positiva) do mês anterior
   // aumenta o limite, com teto de 1× o limite base. Só rola a partir do mês em
   // que foi ligado (since); estouro não vira dívida no mês seguinte.
   function budgetCarryForMonth(mk, cat) {
-    const base = Number((data.budgets || {})[cat]) || 0;
-    const cfg = data.budgetRollover && data.budgetRollover[cat];
-    if (!base || !cfg) return 0;
-    const since = isValidMonth(cfg.since) ? cfg.since : mk;
-    if (mk <= since) return 0;
-    const monthlySpent = [];
-    for (let k = since; k < mk; k = addMonths(k, 1)) {
-      monthlySpent.push(budgetSpentForMonth(k, cat).total);
-      if (diffMonths(since, k) > 60) break; // trava de segurança preservada
-    }
-    return B.calculateCarry(base, monthlySpent);
+    return BS.budgetCarryForMonth(mk, cat, data.budgets || {}, data.budgetRollover, {
+      isValidMonth,
+      addMonths,
+      diffMonths,
+      spentForMonth: (month, category) => budgetSpentForMonth(month, category),
+      calculateCarry: B.calculateCarry
+    });
   }
   function budgetMonthView(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
