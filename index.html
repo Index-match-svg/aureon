@@ -1283,11 +1283,14 @@
 <script src="js/core/utils.js"></script>
 <script src="js/finance/card-dates.js"></script>
 <script src="js/finance/recurring-rules.js"></script>
+<script src="js/finance/budget-rules.js"></script>
 <script>
 
 (() => {
   'use strict';
   const R = window.AureonRecurringRules;
+  const B = window.AureonBudgetRules;
+  if (!B) throw new Error('AureonBudgetRules não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
 
   /* ===== Utilitários gerais ===== */
@@ -3002,14 +3005,12 @@
     if (!base || !cfg) return 0;
     const since = isValidMonth(cfg.since) ? cfg.since : mk;
     if (mk <= since) return 0;
-    let carry = 0;
+    const monthlySpent = [];
     for (let k = since; k < mk; k = addMonths(k, 1)) {
-      const effective = r2(base + carry);
-      const leftover = r2(effective - budgetSpentForMonth(k, cat).total);
-      carry = Math.min(base, Math.max(0, leftover));
-      if (diffMonths(since, k) > 60) break; // trava de segurança
+      monthlySpent.push(budgetSpentForMonth(k, cat).total);
+      if (diffMonths(since, k) > 60) break; // trava de segurança preservada
     }
-    return r2(carry);
+    return B.calculateCarry(base, monthlySpent);
   }
   function budgetMonthView(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
