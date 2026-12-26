@@ -1288,6 +1288,7 @@
 <script src="js/finance/sum-paid.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
 <script src="js/finance/card-payments.js"></script>
+<script src="js/finance/card-balance.js"></script>
 <script>
 
 (() => {
@@ -2225,29 +2226,17 @@
     purchaseInstallmentForMonth, instAmount, dueDate, billingMonth, validateInvoicePayment
   } = window.AureonCardDates;
 
-  // Valor das parcelas ainda em aberto. Pagamento parcial quita só a parte paga
-  // (rateada na fatura do mês); pagamento agendado (data futura) ainda não libera
-  // limite. Mês passado sem nenhum pagamento registrado é presumido quitado fora
-  // do app e não ressuscita quando um pagamento novo aparece.
-  function purchaseRemaining(p) {
-    const total = Math.max(1, Number(p.installments) || 1);
-    const start = p.month || formatMonthKey(p.date);
-    const curMonth = formatMonthKey(new Date());
-    let sumCents = 0;
-    for (let i = 0; i < total; i++) {
-      const mKey = addMonths(start, i);
-      const instCents = Math.round(instAmount(p, i) * 100);
-      if (!instCents) continue;
-      const paidCents = p.cardId ? Math.round(cardPaidTotal(p.cardId, mKey) * 100) : 0;
-      if (mKey < curMonth && paidCents === 0) continue;
-      if (paidCents === 0) { sumCents += instCents; continue; }
-      const card = data.cards.find(c => c.id === p.cardId);
-      const billCents = card ? Math.round(cardBill(card, mKey) * 100) : instCents;
-      const openCents = Math.max(0, billCents - paidCents);
-      sumCents += billCents > 0 ? Math.round(instCents * openCents / billCents) : 0;
+  // Cálculo puro do saldo comprometido em compras parceladas.
+  const purchaseRemaining = p => CB.purchaseRemaining(p, {
+    startMonth: p.month || formatMonthKey(p.date),
+    currentMonth: formatMonthKey(new Date()),
+    installmentAmount: instAmount,
+    paidTotal: cardPaidTotal,
+    billTotal: (cardId, monthKey) => {
+      const card = data.cards.find(c => c.id === cardId);
+      return card ? cardBill(card, monthKey) : null;
     }
-    return sumCents / 100;
-  }
+  });
 
   const r2 = v => Math.round(v * 100) / 100;
 
