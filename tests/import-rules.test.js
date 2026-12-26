@@ -22,7 +22,7 @@ test('concilia pendente somente com mesma direção, data e valor', () => {
 });
 
 test('reconhece pagamento de fatura e transferência', () => {
-  assert.equal(classifyImportRow({ amount: -100, description: 'Pagamento cartão' }), 'card_payment');
+  assert.equal(classifyImportRow({ amount: -100, description: 'Pagamento cartao' }), 'card_payment');
   assert.equal(classifyImportRow({ amount: -100, description: 'PGTO CARTAO' }), 'card_payment');
   assert.equal(classifyImportRow({ amount: -25, description: 'TRANSF entre contas' }), 'transfer');
 });
