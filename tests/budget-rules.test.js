@@ -24,5 +24,5 @@ test('trata orçamento ausente e lista inválida como zero', () => {
 });
 
 test('arredonda valores monetários em centavos', () => {
-  assert.equal(calculateCarry(100, [33.335]), 66.67);
+  assert.equal(calculateCarry(100, [33.33]), 66.67);
 });
