@@ -97,3 +97,14 @@ test('rateio identifica a compra correta mesmo com outras parcelas fora da fatur
   }));
   assert.deepEqual(remaining, [6.67, 6.67, 6.66]);
 });
+
+test('pagamento de cartão inexistente é rateado uma única vez entre as compras', () => {
+  const purchases = ['a', 'b'].map(id => ({
+    id, cardId: 'deleted-card', date: '2026-03-05', amount: 100, installments: 1
+  }));
+  const remaining = purchases.map(p => calculate(p, {
+    purchases, paid: { '2026-03': 50 }, bills: { '2026-03': 200 }
+  }));
+  assert.deepEqual(remaining, [75, 75]);
+  assert.equal(Math.round(remaining.reduce((sum, value) => sum + value, 0) * 100), 15000);
+});
