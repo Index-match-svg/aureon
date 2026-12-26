@@ -1283,6 +1283,7 @@
 <script src="js/core/utils.js"></script>
 <script src="js/finance/card-dates.js"></script>
 <script src="js/finance/recurring-rules.js"></script>
+<script src="js/finance/recurring-projection.js"></script>
 <script src="js/finance/budget-rules.js"></script>
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
@@ -1302,6 +1303,7 @@
 (() => {
   'use strict';
   const R = window.AureonRecurringRules;
+  const RP = window.AureonRecurringProjection;
   const B = window.AureonBudgetRules;
   const C = window.AureonCategoryRules;
   const SP = window.AureonSumPaid;
@@ -1309,6 +1311,7 @@
   if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
+  if (!RP) throw new Error('AureonRecurringProjection não foi carregado.');
 
   /* ===== Utilitários gerais ===== */
   const $ = id => document.getElementById(id);
@@ -2905,32 +2908,16 @@
      ainda não gerado. Só leitura — nunca vira lançamento nos dados.
      Mês já gerado (generated ou recurringKey) fica fora, sem dupla contagem. */
   function virtualRecurringForMonth(mk) {
-    if (!isValidMonth(mk)) return [];
-    return (data.recurring || [])
-      .filter(r => R.isScheduledForMonth(r, mk) && !R.hasOccurrence(r, mk, data.tx))
-      .map(r => {
-        const date = R.recurringDate(mk, r.day);
-        const day = Number(date.slice(8, 10));
-        return { recId: r.id, type: r.type, amount: r2(Number(r.amount) || 0),
-          description: r.description, category: r.category || 'Outros', account: r.account,
-          day, date, virtual: true };
-      })
-      .sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
+    return RP.virtualRecurringForMonth(data.recurring || [], data.tx || [], mk, {
+      isValidMonth, isScheduledForMonth: R.isScheduledForMonth,
+      hasOccurrence: R.hasOccurrence, recurringDate: R.recurringDate, round: r2
+    });
   }
   // Totais recorrentes do mês: geradas (lançamento real com recurringKey) +
   // virtuais, separados por direção. É a base do D1 e da visão projetada.
   function recurringTotalsForMonth(mk) {
-    const generated = data.tx.filter(t => t.recurringKey && String(t.recurringKey).split('|')[1] === mk
-      && ['income', 'expense'].includes(t.type));
     const virtual = virtualRecurringForMonth(mk);
-    const sum = (list, type) => r2(list.filter(x => x.type === type).reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    return {
-      generated, virtual,
-      generatedIncome: sum(generated, 'income'), generatedExpense: sum(generated, 'expense'),
-      virtualIncome: sum(virtual, 'income'), virtualExpense: sum(virtual, 'expense'),
-      income: r2(sum(generated, 'income') + sum(virtual, 'income')),
-      expense: r2(sum(generated, 'expense') + sum(virtual, 'expense'))
-    };
+    return RP.recurringTotalsForMonth(data.tx || [], virtual, mk, r2);
   }
   const budgetRolloverOn = cat => !!(data.budgetRollover && data.budgetRollover[cat]);
   // Gasto da categoria no mês: realizado/pendente real (inclui parcela de
