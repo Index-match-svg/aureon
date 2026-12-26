@@ -9,7 +9,8 @@ const REQUIRED = [
   './js/finance/recurring-rules.js',
   './js/finance/budget-rules.js',
   './js/finance/category-rules.js',
-  './js/finance/sum-paid.js'
+  './js/finance/sum-paid.js',
+  './js/finance/purchase-rules.js'
 ];
 const ASSETS = [
   ...REQUIRED,
