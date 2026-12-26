@@ -3,6 +3,7 @@
 const CACHE_PREFIX = 'aureon-';
 const CACHE = 'aureon-v14.0.0-phase2';
 const ASSETS = [
+  './js/finance/card-dates.js',
   './js/core/utils.js','./index.html', './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
