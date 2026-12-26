@@ -1292,6 +1292,7 @@
 <script src="js/finance/card-bills.js"></script>
 <script src="js/finance/cashflow-rules.js"></script>
 <script src="js/finance/invoice-state.js"></script>
+<script src="js/finance/account-balance.js"></script>
 <script>
 
 (() => {
@@ -2231,6 +2232,7 @@
   const CB = window.AureonCardBalance;
   const CF = window.AureonCashflowRules;
   const IS = window.AureonInvoiceState;
+  const AB = window.AureonAccountBalance;
 
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
@@ -2346,22 +2348,8 @@
     return created;
   }
 
-  // Saldo de uma conta em centavos inteiros: saldo inicial + realizados; transferências movem entre contas
-  function accountBalance(a) {
-    let c = Math.round((Number(a.opening) || 0) * 100);
-    const t0 = today();
-    data.tx.forEach(x => {
-      if (x.status === 'pending' || x.date > t0) return;
-      const v = Math.round((Number(x.amount) || 0) * 100);
-      if (x.type === 'income' && x.account === a.name) c += v;
-      else if (x.type === 'expense' && x.account === a.name) c -= v;
-      else if (x.type === 'transfer') {
-        if (x.account === a.name) c -= v;
-        if (x.toAccount === a.name) c += v;
-      }
-    });
-    return c / 100;
-  }
+  // Adaptador da UI: mantém data e data de referência fora do módulo puro.
+  const accountBalance = a => AB.accountBalance(a, data.tx, today());
   const openingTotal = () => data.accounts.reduce((t, a) => t + Math.round((Number(a.opening) || 0) * 100), 0) / 100;
 
   function fillAccountSelects() {
