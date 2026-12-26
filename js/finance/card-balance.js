@@ -66,7 +66,6 @@
         const allocations = allocateOpenCents(
           purchases, purchase.cardId, monthKey, billCents, paidCents, deps
         );
-        const targetIndex = installmentIndex(purchase, monthKey, deps);
         const target = purchases.filter(p => p && p.cardId === purchase.cardId)
           .findIndex(p => p === purchase);
         sumCents += allocations.get(target) || 0;
