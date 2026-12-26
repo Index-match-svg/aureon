@@ -97,10 +97,21 @@
   const centsOk = n => Number.isFinite(n) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
 
   function sortTxDesc(arr) {
+    const stableText = value => String(value ?? '').normalize('NFD')
+      .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
     return arr.slice().sort((a, b) => {
-      const cmp = String(b.date || '').localeCompare(String(a.date || ''));
-      if (cmp !== 0) return cmp;
-      return String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''));
+      const dateOrder = String(b.date || '').localeCompare(String(a.date || ''));
+      if (dateOrder) return dateOrder;
+      const createdOrder = String(b.createdAt || '').localeCompare(String(a.createdAt || ''));
+      if (createdOrder) return createdOrder;
+      // Importações CSV/OFX não possuem createdAt. Desempatar pelo conteúdo
+      // visível evita que UUIDs aleatórios mudem a ordem entre importações.
+      for (const key of ['description', 'type', 'category', 'account', 'toAccount']) {
+        const order = stableText(a[key]).localeCompare(stableText(b[key]), 'pt-BR');
+        if (order) return order;
+      }
+      const amountOrder = (Number(a.amount) || 0) - (Number(b.amount) || 0);
+      return amountOrder;
     });
   }
 
