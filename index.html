@@ -1289,6 +1289,7 @@
 <script src="js/finance/purchase-rules.js"></script>
 <script src="js/finance/card-payments.js"></script>
 <script src="js/finance/card-balance.js"></script>
+<script src="js/finance/card-bills.js"></script>
 <script>
 
 (() => {
@@ -2241,23 +2242,10 @@
 
   const r2 = v => Math.round(v * 100) / 100;
 
-  // Cada parcela de compra no cartão é uma despesa na categoria, no mês da sua fatura (não mexe no saldo das contas)
-  function cardCharges() {
-    const out = [];
-    data.purchases.forEach(p => {
-      const n = Math.max(1, Number(p.installments) || 1);
-      const start = p.month || formatMonthKey(p.date);
-      const card = data.cards.find(c => c.id === p.cardId);
-      for (let i = 0; i < n; i++) {
-        const k = addMonths(start, i);
-        const [y, m] = k.split('-').map(Number);
-        const day = Math.min(Number(String(p.date).slice(8, 10)) || 1, new Date(y, m, 0).getDate());
-        out.push({ id: p.id + '#' + i, type: 'expense', amount: instAmount(p, i), description: `${p.description} (${i + 1}/${n})`,
-          category: p.category || 'Compras', date: `${k}-${String(day).padStart(2, '0')}`, account: card ? card.name : 'Cartão', status: 'paid', cardCharge: true, cardId: p.cardId });
-      }
-    });
-    return out;
-  }
+  // Composição pura das parcelas para relatórios e categorias.
+  const cardCharges = () => window.AureonCardBills.cardCharges(data.purchases, data.cards, {
+    formatMonthKey, addMonths, installmentAmount: instAmount
+  });
   const allTxView = () => data.tx.concat(cardCharges());
   // Regras puras de pagamentos: data efetiva e compromisso são conceitos distintos.
   const CP = window.AureonCardPayments;
@@ -2276,7 +2264,7 @@
     return `Remover a conta "${a.name}"?`;
   }
   const cardPaidTotal = (cardId, key) => cardPayments(cardId, key).reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
-  const cardBill = (c, key) => r2(data.purchases.filter(p => p.cardId === c.id).reduce((a, p) => a + purchaseInstallmentForMonth(p, key), 0));
+  const cardBill = (c, key) => window.AureonCardBills.cardBill(data.purchases, c.id, key, purchaseInstallmentForMonth);
 
   /* ===== Fase 3.3: uso diário (C1–C3) ===== */
   const TEMPLATES_MAX = 24;
