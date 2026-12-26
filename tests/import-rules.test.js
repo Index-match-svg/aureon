@@ -27,6 +27,18 @@ test('reconhece pagamento de fatura e transferência', () => {
   assert.equal(classifyImportRow({ amount: -25, description: 'TRANSF entre contas' }), 'transfer');
 });
 
+test('reconhece pagamento de fatura com acentos em descrições bancárias', () => {
+  assert.equal(classifyImportRow({ amount: -100, description: 'Pagamento cartão' }), 'card_payment');
+  assert.equal(classifyImportRow({ amount: -100, description: 'PGTO CARTÃO' }), 'card_payment');
+  assert.deepEqual(
+    classifyImportRows([
+      { amount: -100, description: 'Pagamento cartão' },
+      { amount: -100, description: 'PGTO CARTÃO' }
+    ]),
+    ['card_payment', 'card_payment']
+  );
+});
+
 test('classifica entradas comuns como novas', () => {
   assert.equal(classifyImportRow({ amount: 120, description: 'Salário' }), 'new');
   assert.equal(classifyImportRow({ amount: -30, description: 'Mercado' }), 'new');
