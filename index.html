@@ -2247,8 +2247,10 @@
     installmentAmount: instAmount,
     paidTotal: cardPaidTotal,
     billTotal: (cardId, monthKey) => {
-      const card = data.cards.find(c => c.id === cardId);
-      return card ? cardBill(card, monthKey) : null;
+      // A fatura continua sendo calculável pelo ID gravado nas compras,
+      // mesmo que o cadastro do cartão tenha sido removido. Assim, o pagamento
+      // é rateado uma vez pelo total da fatura, não abatido de cada compra.
+      return cardBill({ id: cardId }, monthKey);
     }
   });
 
