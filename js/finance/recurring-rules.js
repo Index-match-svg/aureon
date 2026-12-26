@@ -20,7 +20,7 @@
 
   function isScheduledForMonth(rule, month) {
     return !!rule && rule.active !== false && U.isValidMonth(month)
-      && U.isValidMonth(rule.startMonth) && month >= rule.startMonth
+      && month >= rule.startMonth
       && (!rule.endMonth || month <= rule.endMonth);
   }
 
