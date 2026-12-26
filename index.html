@@ -1296,6 +1296,7 @@
 <script src="js/finance/goal-rules.js"></script>
 <script src="js/finance/movement-filters.js"></script>
 <script src="js/finance/import-rules.js"></script>
+<script src="js/finance/net-worth-rules.js"></script>
 <script>
 
 (() => {
@@ -3056,25 +3057,10 @@
       return sum + Math.max(0, hist.filter(h => h.date <= monthEnd)
         .reduce((a, h) => a + (Number(h.amount) || 0), 0));
     }, 0));
-    const cardDebt = r2((data.cards || []).reduce((sum, c) => {
-      let debt = 0;
-      (data.purchases || []).filter(p => p.cardId === c.id).forEach(p => {
-        const n = Math.max(1, Number(p.installments) || 1);
-        const start = p.month || formatMonthKey(p.date);
-        for (let i = 0; i < n; i++) {
-          const billMonth = addMonths(start, i);
-          if (billMonth > mk) debt += instAmount(p, i);
-          else if (billMonth === mk) {
-            const paid = data.tx.filter(x => x.type === 'transfer' && x.toCard === c.id
-              && x.cardMonth === mk && x.status !== 'pending' && x.date <= monthEnd)
-              .reduce((a, x) => a + (Number(x.amount) || 0), 0);
-            const bill = cardBill(c, mk);
-            debt += bill > 0 ? instAmount(p, i) * Math.max(0, r2(bill - paid)) / bill : 0;
-          }
-        }
-      });
-      return sum + debt;
-    }, 0));
+    const cardDebt = window.AureonNetWorthRules.cardDebtAtMonth(
+      data.cards || [], data.purchases || [], data.tx || [], mk,
+      { addMonths, formatMonthKey, installmentAmount: instAmount,
+        billFor: (cardId, key) => cardBill({ id: cardId }, key) });
     return { month: mk, accountsTotal, goalsTotal, cardDebt,
       netWorth: r2(accountsTotal + goalsTotal - cardDebt) };
   }
