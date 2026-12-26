@@ -1,7 +1,7 @@
 // Aureon v13.6.0 — rede primeiro para as páginas HTML (com retorno offline) e cache isolado.
 // Cada página tem sua própria chave de cache: recuperacao.html nunca sobrescreve o index.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0-phase2-sum-paid';
+const CACHE = 'aureon-v14.0.0-phase2-purchase-rules';
 const REQUIRED = [
   './index.html',
   './js/core/utils.js',
