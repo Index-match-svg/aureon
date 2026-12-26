@@ -1,7 +1,7 @@
-// Aureon v13.6.0 — rede primeiro para as páginas HTML (com retorno offline) e cache isolado.
-// Cada página tem sua própria chave de cache: recuperacao.html nunca sobrescreve o index.
+// Aureon v13.6.1 — HTML principal servido pelo cache da própria versão para evitar misturar versões.
+// recuperacao.html mantém tratamento independente.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v13.6.0';
+const CACHE = 'aureon-v13.6.1';
 const ASSETS = ['./index.html', './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', event => {
@@ -51,7 +51,16 @@ self.addEventListener('fetch', event => {
   const isHtmlNav = request.mode === 'navigate' || requestUrl.pathname.endsWith('/index.html') || isRecovery;
   const htmlKey = isRecovery ? './recuperacao.html' : './index.html';
 
-  if (isHtmlNav) {
+  if (isHtmlNav && !isRecovery) {
+    event.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match('./index.html');
+      return cached || fetch(request);
+    })());
+    return;
+  }
+
+  if (isRecovery) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {
