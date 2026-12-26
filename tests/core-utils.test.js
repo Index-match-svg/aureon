@@ -46,3 +46,17 @@ test('sortTxDesc returns a sorted copy without mutating input', () => {
   assert.equal(output[0].id, 'b');
   assert.equal(input[0].id, 'a');
 });
+
+
+test('sortTxDesc desempata importações sem createdAt por conteúdo, não por UUID', () => {
+  const input = [
+    { date: '2026-12-10', id: 'z-random', description: 'Zebra', amount: 10, type: 'expense' },
+    { date: '2026-12-10', id: 'a-random', description: 'Água', amount: 20, type: 'expense' },
+    { date: '2026-12-10', id: 'm-random', description: 'Mercado', amount: 5, type: 'expense' }
+  ];
+  const first = u.sortTxDesc(input).map(x => x.description);
+  const second = u.sortTxDesc(input.slice().reverse()).map(x => x.description);
+  assert.deepEqual(first, ['Água', 'Mercado', 'Zebra']);
+  assert.deepEqual(second, first);
+  assert.deepEqual(input.map(x => x.id), ['z-random', 'a-random', 'm-random']);
+});
