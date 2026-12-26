@@ -1293,6 +1293,7 @@
 <script src="js/finance/cashflow-rules.js"></script>
 <script src="js/finance/invoice-state.js"></script>
 <script src="js/finance/account-balance.js"></script>
+<script src="js/finance/goal-rules.js"></script>
 <script>
 
 (() => {
@@ -2233,6 +2234,7 @@
   const CF = window.AureonCashflowRules;
   const IS = window.AureonInvoiceState;
   const AB = window.AureonAccountBalance;
+  const GR = window.AureonGoalRules;
 
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
@@ -2458,15 +2460,15 @@
   }
 
   function goalPlan(g) {
-    const left = Math.max(0, (Number(g.target) || 0) - (Number(g.saved) || 0));
-    if (left <= 0) return '<div class="small green" style="margin-top:8px">Meta concluída ✓</div>';
-    if (!g.deadline) return '';
-    const br = String(g.deadline).split('-').reverse().join('/');
-    const m = diffMonths(formatMonthKey(new Date()), String(g.deadline).slice(0, 7));
-    if (String(g.deadline) < today()) return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(br)} · faltam ${money(left)}</div>`;
-    // Meses inclusivos: guardar neste mês e no mês do prazo conta os dois.
-    const months = Math.max(1, m + 1);
-    return `<div class="small muted" style="margin-top:8px">Prazo ${esc(br)} · guardar ${money(left / months)} por mês (${months} ${months === 1 ? 'mês' : 'meses'})</div>`;
+    const plan = GR.goalDeadlinePlan(g, {
+      todayKey: today(),
+      currentMonth: formatMonthKey(new Date()),
+      diffMonths
+    });
+    if (plan.status === 'completed') return '<div class="small green" style="margin-top:8px">Meta concluída ✓</div>';
+    if (plan.status === 'none') return '';
+    if (plan.status === 'overdue') return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(plan.deadlineBR)} · faltam ${money(plan.left)}</div>`;
+    return `<div class="small muted" style="margin-top:8px">Prazo ${esc(plan.deadlineBR)} · guardar ${money(plan.monthlyAmount)} por mês (${plan.months} ${plan.months === 1 ? 'mês' : 'meses'})</div>`;
   }
 
   function goalsHTML() {
@@ -2474,9 +2476,7 @@
       return '<div class="card empty">Você ainda não criou metas. Comece com uma reserva de emergência ou um objetivo pessoal.</div>';
     }
     return data.goals.map(g => {
-      const target = Math.max(0.01, Number(g.target) || 0);
-      const saved = Math.max(0, Number(g.saved) || 0);
-      const pct = Math.min(100, (saved / target) * 100);
+      const { target, saved, percent: pct } = GR.goalProgress(g);
       return `
         <div class="card">
           <div class="row">
