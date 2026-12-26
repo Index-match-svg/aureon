@@ -86,3 +86,11 @@ test('entradas vazias são aceitas e dependências ausentes são rejeitadas', ()
   assert.equal(cardBill(null, 'c1', '2026-01', installmentForMonth), 0);
   assert.throws(() => cardCharges([], [], {}), /Dependências/);
 });
+
+test('cardBill soma parcelas mesmo quando o cadastro do cartão foi removido', () => {
+  const rows = [
+    purchase({ id: 'orphan-1', cardId: 'deleted-card', amount: 100, installments: 1 }),
+    purchase({ id: 'orphan-2', cardId: 'deleted-card', amount: 100, installments: 1 })
+  ];
+  assert.equal(cardBill(rows, 'deleted-card', '2026-01', installmentForMonth), 200);
+});
