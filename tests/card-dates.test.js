@@ -25,7 +25,7 @@ test('parcela mensal respeita mês inicial e quantidade', () => {
 });
 
 test('vencimento considera relação entre fechamento e vencimento', () => {
-  assert.equal(c.dueDate({close:20,due:10},'2026-01'),'2026-01-10');
+  assert.equal(c.dueDate({close:20,due:10},'2026-01'),'2026-02-10');
   assert.equal(c.dueDate({close:25,due:10},'2026-01'),'2026-02-10');
   assert.equal(c.dueDate({close:10,due:31},'2026-02'),'2026-02-28');
 });
