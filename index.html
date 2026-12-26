@@ -1291,6 +1291,7 @@
 <script src="js/finance/card-balance.js"></script>
 <script src="js/finance/card-bills.js"></script>
 <script src="js/finance/cashflow-rules.js"></script>
+<script src="js/finance/invoice-state.js"></script>
 <script>
 
 (() => {
@@ -2229,6 +2230,7 @@
   } = window.AureonCardDates;
   const CB = window.AureonCardBalance;
   const CF = window.AureonCashflowRules;
+  const IS = window.AureonInvoiceState;
 
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
@@ -2268,6 +2270,11 @@
   }
   const cardPaidTotal = (cardId, key) => cardPayments(cardId, key).reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
   const cardBill = (c, key) => window.AureonCardBills.cardBill(data.purchases, c.id, key, purchaseInstallmentForMonth);
+  // Única composição de valores e estado de fatura consumida pelas telas e projeções.
+  const cardInvoiceState = (c, key, todayKey = today()) => IS.invoiceState({
+    bill: cardBill(c, key), paid: cardPaidTotal(c.id, key),
+    committed: cardCommittedTotal(c.id, key), due: dueDate(c, key), today: todayKey
+  });
 
   /* ===== Fase 3.3: uso diário (C1–C3) ===== */
   const TEMPLATES_MAX = 24;
@@ -2280,14 +2287,8 @@
       cardId: c.id, cardName: c.name,
       rows: Array.from({ length: n }, (_, i) => {
         const billMonth = addMonths(fromMonth, i);
-        const bill = cardBill(c, billMonth);
-        const committed = cardCommittedTotal(c.id, billMonth);
-        const paid = cardPaidTotal(c.id, billMonth);
-        const open = Math.max(0, r2(bill - committed));
-        const due = dueDate(c, billMonth);
-        const status = bill <= 0 ? 'sem-fatura' : open <= 0 ? (paid >= bill ? 'paga' : 'agendada')
-          : due < today() ? 'vencida' : committed > 0 ? 'parcial' : 'aberta';
-        return { billMonth, bill, committed, paid, open, due, status, overdue: status === 'vencida' };
+        const state = cardInvoiceState(c, billMonth);
+        return { billMonth, ...state };
       })
     }));
   }
@@ -2313,11 +2314,9 @@
     (data.cards || []).forEach(c => {
       [-1, 0, 1].forEach(off => {
         const billMonth = addMonths(curMonth, off);
-        const bill = cardBill(c, billMonth);
-        if (bill <= 0) return;
-        const open = Math.max(0, r2(bill - cardCommittedTotal(c.id, billMonth)));
-        if (open <= 0) return;
-        const due = dueDate(c, billMonth);
+        const state = cardInvoiceState(c, billMonth, todayStr);
+        if (state.bill <= 0 || state.open <= 0) return;
+        const { bill, open, due } = state;
         if (due < curMonth + '-01' || due > limitDate) return;
         const d = daysDiff(due);
         out.push({ kind: 'invoice', id: c.id, cardId: c.id, cardName: c.name, billMonth,
@@ -2566,17 +2565,16 @@
     } else {
       $('cardList').innerHTML = data.cards.map(c => {
         const limit = Math.max(0.01, Number(c.limit) || 0);
-        const billMonth = data.purchases
-          .filter(p => p.cardId === c.id)
-          .reduce((a, p) => a + purchaseInstallmentForMonth(p, selectedMonth), 0);
+        const invoice = cardInvoiceState(c, selectedMonth);
+        const billMonth = invoice.bill;
         // Limite usado = parcelas ainda não quitadas (faturas pagas liberam o respectivo valor)
         const cardPurchases = data.purchases.filter(p => p.cardId === c.id);
         const used = Math.max(0, r2(cardPurchases.reduce((a, p) => a + purchaseRemaining(p), 0)));
         const available = limit - used;
         const pct = Math.min(100, (used / limit) * 100);
-        const paidInv = cardPaidTotal(c.id, selectedMonth);
-        const committedInv = cardCommittedTotal(c.id, selectedMonth);
-        const openInv = Math.max(0, r2(billMonth - committedInv));
+        const paidInv = invoice.paid;
+        const committedInv = invoice.committed;
+        const openInv = invoice.open;
         const barClass = pct >= 90 ? 'bar over' : pct >= 70 ? 'bar warn' : 'bar';
         return `
           <div class="card">
@@ -3036,7 +3034,7 @@
       const dueDay = Number(c.due) || 1, closeDay = Number(c.close) || 1;
       const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
       if (dueDate(c, billKey).slice(0, 7) !== mk) return sum;
-      return sum + Math.max(0, r2(cardBill(c, billKey) - cardCommittedTotal(c.id, billKey)));
+      return sum + cardInvoiceState(c, billKey).open;
     }, 0));
     const otherFlow = entry ? entry.otherFlow : 0;
     // Resultado do mês na mesma conta da projeção: recorrentes que ainda
@@ -3119,9 +3117,7 @@
       budgetRows: budget.rows.filter(r => r.base > 0),
       goals: (data.goals || []).map(g => ({ name: g.name, saved: Number(g.saved) || 0,
         target: Number(g.target) || 0, reserveAccount: g.reserveAccount || '' })),
-      invoices: (data.cards || []).map(c => ({ cardName: c.name, bill: cardBill(c, mk),
-        paid: cardPaidTotal(c.id, mk), due: dueDate(c, mk),
-        open: Math.max(0, r2(cardBill(c, mk) - cardCommittedTotal(c.id, mk))) }))
+      invoices: (data.cards || []).map(c => ({ cardName: c.name, ...cardInvoiceState(c, mk) }))
         .filter(x => x.bill > 0),
       prevYear: { month: prevYear, income: sumPaid(py, 'income'), expense: sumPaid(py, 'expense'),
         result: r2(sumPaid(py, 'income') - sumPaid(py, 'expense')) }
@@ -3162,9 +3158,8 @@
         const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
         const due = dueDate(c, billKey);
         if (due.slice(0, 7) !== mk) return sum;
-        const bill = cardBill(c, billKey);
-        const committed = cardCommittedTotal(c.id, billKey); // pago + agendado
-        const open = Math.max(0, r2(bill - committed));
+        const invoice = cardInvoiceState(c, billKey);
+        const { open } = invoice;
         if (open > 0) cardDueByCard.push({ cardId: c.id, cardName: c.name, billMonth: billKey, due, open });
         return sum + open;
       }, 0);
@@ -3911,7 +3906,7 @@
   function openPay(cardId, billMonth = selectedMonth) {
     const c = data.cards.find(x => x.id === cardId);
     if (!c) return;
-    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(cardId, billMonth)));
+    const open = cardInvoiceState(c, billMonth).open;
     payingCardId = cardId;
     payingCardMonth = billMonth;
     $('invForm').reset();
@@ -3927,7 +3922,7 @@
     const amount = parseMoney($('invAmount').value);
     if (!c || !Number.isFinite(amount) || amount <= 0) { toast('Informe um valor válido maior que zero.', 'warn'); return; }
     const billMonth = payingCardMonth || selectedMonth;
-    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(c.id, billMonth)));
+    const open = cardInvoiceState(c, billMonth).open;
     if (!validateInvoicePayment(amount, open)) {
       toast(open > 0
         ? `Valor maior que a fatura em aberto (${money(open)}). Pagamento não registrado; ajuste o valor.`
@@ -4224,7 +4219,7 @@
     if (!tx || tx.status !== 'pending' || !tx.toCard || !tx.cardMonth) return true;
     const card = data.cards.find(c => c.id === tx.toCard);
     if (!card) return true;
-    const open = Math.max(0, r2(cardBill(card, tx.cardMonth) - cardCommittedTotal(tx.toCard, tx.cardMonth)));
+    const open = cardInvoiceState(card, tx.cardMonth).open;
     return validateInvoicePayment(Number(tx.amount) || 0, open);
   }
 
@@ -5043,7 +5038,7 @@
   // Hooks para testes automatizados das regras financeiras
   if (window.__AUREON_TEST__) window.__Aureon = { purchaseRemaining, cardCommittedTotal, parseMoney, billingMonth, dueDate, instAmount, purchaseInstallmentForMonth,
     normalizeData, validateBackup, chooseStored, accountBalance, reportTx, cardCharges, cardBill,
-    cardPaidTotal, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
+    cardPaidTotal, cardInvoiceState, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
     accountDeleteMessage, getData: () => data,
     setData: d => { normalizeData(d); baseRevision = Number(data.meta && data.meta.revision) || 0; },
     save, load, clearAllStorage, getLoadFailed: () => loadFailed,
