@@ -21,7 +21,7 @@
       const index = installmentIndex(p, monthKey, deps);
       if (index < 0) return;
       const cents = Math.max(0, Math.round(deps.installmentAmount(p, index) * 100));
-      if (cents) rows.push({ id: String(p.id || ''), cents });
+      if (cents) rows.push({ purchase: p, id: String(p.id || ''), cents });
     });
     const totalCents = rows.reduce((sum, row) => sum + row.cents, 0);
     if (!rows.length || billCents <= 0 || totalCents <= 0) return new Map();
@@ -38,7 +38,7 @@
     allocations.sort((a, b) => b.remainder - a.remainder
       || a.id.localeCompare(b.id) || a.index - b.index);
     for (let i = 0; i < remainder; i++) allocations[i % allocations.length].allocated++;
-    return new Map(allocations.map(row => [row.index, row.allocated]));
+    return new Map(allocations.map(row => [row.purchase, row.allocated]));
   }
 
   function purchaseRemaining(purchase, deps) {
@@ -67,9 +67,7 @@
         const allocations = allocateOpenCents(
           purchases, purchase.cardId, monthKey, billCents, paidCents, deps
         );
-        const target = purchases.filter(p => p && p.cardId === purchase.cardId)
-          .findIndex(p => p === purchase);
-        sumCents += allocations.get(target) || 0;
+        sumCents += allocations.get(purchase) || 0;
       } else {
         const openCents = Math.max(0, billCents - paidCents);
         sumCents += billCents > 0
