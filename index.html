@@ -1290,6 +1290,7 @@
 <script src="js/finance/card-payments.js"></script>
 <script src="js/finance/card-balance.js"></script>
 <script src="js/finance/card-bills.js"></script>
+<script src="js/finance/cashflow-rules.js"></script>
 <script>
 
 (() => {
@@ -2227,6 +2228,7 @@
     purchaseInstallmentForMonth, instAmount, dueDate, billingMonth, validateInvoicePayment
   } = window.AureonCardDates;
   const CB = window.AureonCardBalance;
+  const CF = window.AureonCashflowRules;
 
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
@@ -3138,26 +3140,9 @@
     const currentMonth = todayStr.slice(0, 7);
     const accountNames = new Set((data.accounts || []).map(a => a.name));
     const startBalance = r2((data.accounts || []).reduce((t, a) => t + accountBalance(a), 0));
-    // Efeito em caixa de um lançamento fora do saldo base. null = já contado
-    // em outro lugar (fatura) ou neutro (transferência entre contas).
-    const cashEffect = x => {
-      const v = Number(x.amount) || 0;
-      if (x.type === 'income') return v;
-      if (x.type === 'expense') return -v;
-      if (x.type === 'transfer') {
-        if (x.toCard) return x.status === 'pending' ? null : -v; // pendente: fatura conta; agendado: sai no pagamento
-        const fromKnown = accountNames.has(x.account);
-        const toKnown = x.toAccount && accountNames.has(x.toAccount);
-        if (fromKnown && toKnown) return null;
-        if (fromKnown) return -v;
-        if (toKnown) return v;
-        return null;
-      }
-      return null;
-    };
     const overduePending = r2(data.tx
       .filter(x => x.status === 'pending' && x.date < todayStr)
-      .reduce((acc, x) => acc + (cashEffect(x) || 0), 0));
+      .reduce((acc, x) => acc + (CF.cashEffect(x, accountNames) || 0), 0));
     let running = r2(startBalance + overduePending);
     const projections = [];
     const [sy, sm] = currentMonth.split('-').map(Number);
@@ -3167,7 +3152,7 @@
       // Pendentes do mês e futuros já marcados pagos/agendados (ainda não no saldo).
       const monthFlow = data.tx
         .filter(x => formatMonthKey(x.date) === mk && (x.status === 'pending' ? x.date >= todayStr : x.date > todayStr))
-        .reduce((acc, x) => acc + (cashEffect(x) || 0), 0);
+        .reduce((acc, x) => acc + (CF.cashEffect(x, accountNames) || 0), 0);
       // Fatura agrupada pelo mês do vencimento. Vencida dentro do mês corrente
       // entra no primeiro mês; meses anteriores presumem-se quitados fora do app.
       const cardDueByCard = [];
