@@ -62,3 +62,13 @@ test('combina critérios sem mutar a lista original', () => {
 test('retorna lista vazia quando nenhum lançamento corresponde', () => {
   assert.deepEqual(filter({ query: 'inexistente' }), []);
 });
+test('busca por valor com espaço comum após o símbolo da moeda', () => {
+  const nonBreakingSpace = '\u00a0';
+  const moneyWithNbsp = value => 'R$' + nonBreakingSpace + Number(value).toFixed(2).replace('.', ',');
+  const data = [{ id: '10', type: 'expense', category: 'Casa', amount: 10, date: '2026-12-12', description: 'Conta' }];
+  const result = filterMovementTransactions(data, { ...all, query: 'R$ 10' }, '2026-12', {
+    formatMonthKey: deps.formatMonthKey,
+    money: moneyWithNbsp
+  });
+  assert.deepEqual(result.map(x => x.id), ['10']);
+});
