@@ -4,11 +4,12 @@
 
   function classifyImportRow(row, existingTx = []) {
     if (row.externalId && existingTx.some(t => t.externalId && t.externalId === row.externalId)) return 'duplicate';
+    const text = String(row.description || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const wantType = Number(row.amount) >= 0 ? 'income' : 'expense';
     const match = existingTx.find(t => t.status === 'pending' && (t.type === wantType || !t.type) && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
     if (match) return 'reconcile';
-    if (Number(row.amount) < 0 && /fatura|pagamento\s+cartao|pgto\s+cartao/i.test(row.description || '')) return 'card_payment';
-    if (/transf/i.test(row.description || '')) return 'transfer';
+    if (Number(row.amount) < 0 && /fatura|pagamento\s+cartao|pgto\s+cartao/i.test(text)) return 'card_payment';
+    if (/transf/i.test(text)) return 'transfer';
     return 'new';
   }
 
