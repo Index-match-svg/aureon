@@ -64,9 +64,9 @@ test('respeita recorrência pausada e limites de início e fim', () => {
 });
 
 test('mês inválido não gera ocorrências', () => {
-  assert.deepEqual(P.virtualRecurringForMonth([
+  assert.equal(P.virtualRecurringForMonth([
     { id: 'r1', type: 'expense', day: 1, startMonth: '2026-01' }
-  ], [], '2026-13', deps), []);
+  ], [], '2026-13', deps).length, 0);
 });
 
 test('ordena ocorrências por dia e depois pela descrição', () => {
@@ -104,13 +104,13 @@ test('soma lançamentos gerados e virtuais por direção sem incluir transferên
 
 test('totais aceitam coleções ausentes sem criar valores', () => {
   const result = P.recurringTotalsForMonth(null, null, '2026-03', round);
-  assert.deepEqual(result.generated, []);
-  assert.deepEqual(result.virtual, []);
+  assert.equal(result.generated.length, 0);
+  assert.equal(result.virtual.length, 0);
   assert.equal(result.income, 0);
   assert.equal(result.expense, 0);
 });
 
 test('exige dependências explícitas para evitar estado global oculto', () => {
-  assert.throws(() => P.virtualRecurringForMonth([], [], '2026-03'), TypeError);
-  assert.throws(() => P.recurringTotalsForMonth([], [], '2026-03'), TypeError);
+  assert.throws(() => P.virtualRecurringForMonth([], [], '2026-03'), err => err && err.name === 'TypeError');
+  assert.throws(() => P.recurringTotalsForMonth([], [], '2026-03'), err => err && err.name === 'TypeError');
 });
