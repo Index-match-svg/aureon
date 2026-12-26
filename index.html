@@ -2241,6 +2241,7 @@
   // Cálculo puro do saldo comprometido em compras parceladas.
   const purchaseRemaining = p => CB.purchaseRemaining(p, {
     startMonth: p.month || formatMonthKey(p.date),
+    purchases: data.purchases,
     addMonths,
     currentMonth: formatMonthKey(new Date()),
     installmentAmount: instAmount,
