@@ -1,12 +1,13 @@
 // Aureon v13.6.0 — rede primeiro para as páginas HTML (com retorno offline) e cache isolado.
 // Cada página tem sua própria chave de cache: recuperacao.html nunca sobrescreve o index.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0-fix-net-worth-history';;;;
+const CACHE = 'aureon-v14.0.0-phase2-recurring-projection';;;;
 const REQUIRED = [
   './index.html',
   './js/core/utils.js',
   './js/finance/card-dates.js',
   './js/finance/recurring-rules.js',
+  './js/finance/recurring-projection.js',
   './js/finance/budget-rules.js',
   './js/finance/category-rules.js',
   './js/finance/sum-paid.js',
