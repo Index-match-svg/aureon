@@ -1284,12 +1284,15 @@
 <script src="js/finance/card-dates.js"></script>
 <script src="js/finance/recurring-rules.js"></script>
 <script src="js/finance/budget-rules.js"></script>
+<script src="js/finance/category-rules.js"></script>
 <script>
 
 (() => {
   'use strict';
   const R = window.AureonRecurringRules;
   const B = window.AureonBudgetRules;
+  const C = window.AureonCategoryRules;
+  if (!C) throw new Error('AureonCategoryRules não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
 
@@ -2212,16 +2215,7 @@
   const monthTx = (key = selectedMonth) =>
     allTxView().filter(x => formatMonthKey(x.date) === key);
 
-  function byCategory(arr, type = 'expense') {
-    const map = {};
-    arr
-      .filter(x => x.type === type && x.status !== 'pending')
-      .forEach(x => {
-        const cat = x.category || 'Outros';
-        map[cat] = (map[cat] || 0) + (Number(x.amount) || 0);
-      });
-    return Object.entries(map).map(([k, v]) => [k, Math.round(v * 100) / 100]).sort((a, b) => b[1] - a[1]);
-  }
+  const byCategory = (...args) => C.byCategory(...args);
 
   const {
     purchaseInstallmentForMonth, instAmount, dueDate, billingMonth, validateInvoicePayment
