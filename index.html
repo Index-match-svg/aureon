@@ -1282,10 +1282,13 @@
 
 <script src="js/core/utils.js"></script>
 <script src="js/finance/card-dates.js"></script>
+<script src="js/finance/recurring-rules.js"></script>
 <script>
 
 (() => {
   'use strict';
+  const R = window.AureonRecurringRules;
+  if (!R) throw new Error('AureonRecurringRules não foi carregado.');
 
   /* ===== Utilitários gerais ===== */
   const $ = id => document.getElementById(id);
@@ -2952,17 +2955,14 @@
      Mês já gerado (generated ou recurringKey) fica fora, sem dupla contagem. */
   function virtualRecurringForMonth(mk) {
     if (!isValidMonth(mk)) return [];
-    const [y, mo] = mk.split('-').map(Number);
-    const lastDay = new Date(y, mo, 0).getDate();
     return (data.recurring || [])
-      .filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth)
-        && !(r.generated || []).includes(mk)
-        && !data.tx.some(t => t.recurringKey === r.id + '|' + mk))
+      .filter(r => R.isScheduledForMonth(r, mk) && !R.hasOccurrence(r, mk, data.tx))
       .map(r => {
-        const day = Math.min(Number(r.day) || 1, lastDay);
+        const date = R.recurringDate(mk, r.day);
+        const day = Number(date.slice(8, 10));
         return { recId: r.id, type: r.type, amount: r2(Number(r.amount) || 0),
           description: r.description, category: r.category || 'Outros', account: r.account,
-          day, date: `${mk}-${String(day).padStart(2, '0')}`, virtual: true };
+          day, date, virtual: true };
       })
       .sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
   }
@@ -4095,16 +4095,14 @@
       const from = x.startMonth < earliest ? earliest : x.startMonth;
       const until = x.endMonth && x.endMonth < horizon ? x.endMonth : horizon;
       for (let k = from; k <= until; k = addMonths(k, 1)) {
-        if (x.generated.includes(k) || data.tx.some(t => t.recurringKey === x.id + '|' + k)) {
+        if (R.hasOccurrence(x, k, data.tx)) {
           if (!x.generated.includes(k)) { x.generated.push(k); changed = true; }
           continue;
         }
-        const [y, mo] = k.split('-').map(Number);
-        const day = Math.min(Number(x.day) || 1, new Date(y, mo, 0).getDate());
         data.tx.push({
           id: uid(), createdAt: new Date().toISOString(), type: x.type, amount: x.amount,
-          description: x.description, category: x.category, date: `${k}-${String(day).padStart(2, '0')}`,
-          account: x.account, status: 'pending', recurringKey: x.id + '|' + k
+          description: x.description, category: x.category, date: R.recurringDate(k, x.day),
+          account: x.account, status: 'pending', recurringKey: R.recurringKey(x.id, k)
         });
         x.generated.push(k);
         changed = true;
