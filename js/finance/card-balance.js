@@ -31,7 +31,7 @@
     const allocations = rows.map((row, index) => {
       const exact = row.cents * openCents / denominator;
       const floor = Math.floor(exact);
-      return { ...row, index, allocated: floor, remainder: exact - floor };
+      return { ...row, allocated: floor, remainder: exact - floor };
     });
     let remainder = Math.max(0, Math.min(openCents,
       openCents - allocations.reduce((sum, row) => sum + row.allocated, 0)));
@@ -63,7 +63,7 @@
       const bill = deps.billTotal(purchase.cardId, monthKey);
       const billCents = bill == null ? installmentCents : Math.round(bill * 100);
       const purchases = deps.purchases;
-      if (Array.isArray(purchases)) {
+      if (Array.isArray(purchases) && bill != null) {
         const allocations = allocateOpenCents(
           purchases, purchase.cardId, monthKey, billCents, paidCents, deps
         );
