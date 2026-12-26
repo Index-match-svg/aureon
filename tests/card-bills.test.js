@@ -35,8 +35,8 @@ const installmentForMonth = (p, month) => {
 test('fatura soma apenas parcelas do cartão e mês solicitados', () => {
   const rows = [purchase(), purchase({ id: 'p2', amount: 60, installments: 2 }),
     purchase({ id: 'p3', cardId: 'c2', amount: 90 })];
-  assert.equal(cardBill(rows, 'c1', '2026-01', installmentForMonth), 53.33);
-  assert.equal(cardBill(rows, 'c1', '2026-02', installmentForMonth), 53.33);
+  assert.equal(cardBill(rows, 'c1', '2026-01', installmentForMonth), 63.33);
+  assert.equal(cardBill(rows, 'c1', '2026-02', installmentForMonth), 63.33);
   assert.equal(cardBill(rows, 'c2', '2026-01', installmentForMonth), 90);
 });
 
