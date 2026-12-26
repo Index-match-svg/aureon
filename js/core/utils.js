@@ -98,7 +98,7 @@
 
   function sortTxDesc(arr) {
     const stableText = value => String(value ?? '').normalize('NFD')
-      .replace(/[\\u0300-\\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
+      .replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
     return arr.slice().sort((a, b) => {
       const dateOrder = String(b.date || '').localeCompare(String(a.date || ''));
       if (dateOrder) return dateOrder;
