@@ -6,9 +6,10 @@ global.window = {};
 require('../js/finance/card-balance.js');
 const { purchaseRemaining } = window.AureonCardBalance;
 
-function calculate(purchase, { currentMonth='2026-03', paid={}, bills={} } = {}) {
+function calculate(purchase, { currentMonth='2026-03', paid={}, bills={}, purchases=null } = {}) {
   return purchaseRemaining(purchase, {
     startMonth: purchase.month || purchase.date.slice(0,7),
+    purchases,
     currentMonth,
     addMonths(key, offset) {
       const [y,m]=key.split('-').map(Number);
@@ -48,4 +49,38 @@ test('sem cartão associado usa o valor integral das parcelas atuais e futuras',
 
 test('valores monetários são tratados em centavos',()=>{
   assert.equal(calculate({cardId:'c',date:'2026-03-05',amount:100,installments:3}),100);
+});
+
+
+test('rateio de centavos preserva o total com três compras iguais', () => {
+  const purchases = ['a', 'b', 'c'].map(id => ({
+    id, cardId: 'c', date: '2026-03-05', amount: 10, installments: 1
+  }));
+  const remaining = purchases.map(p => calculate(p, {
+    purchases, paid: { '2026-03': 10 }, bills: { '2026-03': 30 }
+  }));
+  assert.deepEqual(remaining, [6.67, 6.67, 6.66]);
+  assert.equal(Math.round(remaining.reduce((sum, value) => sum + value, 0) * 100), 2000);
+});
+
+test('rateio com pagamento maior mantém exatamente o saldo aberto', () => {
+  const purchases = ['a', 'b', 'c'].map(id => ({
+    id, cardId: 'c', date: '2026-03-05', amount: 10, installments: 1
+  }));
+  const remaining = purchases.map(p => calculate(p, {
+    purchases, paid: { '2026-03': 20 }, bills: { '2026-03': 30 }
+  }));
+  assert.deepEqual(remaining, [3.34, 3.33, 3.33]);
+  assert.equal(Math.round(remaining.reduce((sum, value) => sum + value, 0) * 100), 1000);
+});
+
+test('rateio é independente da ordem das compras e mantém soma em centavos', () => {
+  const purchases = ['c', 'a', 'b'].map(id => ({
+    id, cardId: 'c', date: '2026-03-05', amount: 10, installments: 1
+  }));
+  const sumFor = rows => Math.round(rows.reduce((sum, p) => sum + calculate(p, {
+    purchases: rows, paid: { '2026-03': 10 }, bills: { '2026-03': 30 }
+  }), 0) * 100);
+  assert.equal(sumFor(purchases), 2000);
+  assert.equal(sumFor(purchases.slice().reverse()), 2000);
 });
