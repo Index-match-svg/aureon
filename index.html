@@ -1286,6 +1286,7 @@
 <script src="js/finance/recurring-projection.js"></script>
 <script src="js/finance/budget-rules.js"></script>
 <script src="js/finance/budget-spending.js"></script>
+<script src="js/finance/budget-month-view.js"></script>
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
@@ -1307,12 +1308,14 @@
   const RP = window.AureonRecurringProjection;
   const B = window.AureonBudgetRules;
   const BS = window.AureonBudgetSpending;
+  const BV = window.AureonBudgetMonthView;
   const C = window.AureonCategoryRules;
   const SP = window.AureonSumPaid;
   if (!C) throw new Error('AureonCategoryRules não foi carregado.');
   if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
   if (!BS) throw new Error('AureonBudgetSpending não foi carregado.');
+  if (!BV) throw new Error('AureonBudgetMonthView não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
   if (!RP) throw new Error('AureonRecurringProjection não foi carregado.');
 
@@ -2945,37 +2948,20 @@
   function budgetMonthView(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
     const isFuture = mk > currentMonth;
-    const m = monthTx(mk);
-    const virtual = isFuture ? virtualRecurringForMonth(mk) : [];
-    const pend = t => r2(m.filter(x => x.type === t && x.status === 'pending')
-      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    const virt = t => r2(virtual.filter(x => x.type === t).reduce((a, x) => a + x.amount, 0));
-    const b = data.budgets || {};
-    const cats = categories.expense.filter(c => b[c] > 0 || budgetSpentForMonth(mk, c).total > 0);
-    const rows = cats.map(c => {
-      const spent = budgetSpentForMonth(mk, c);
-      const base = Number(b[c]) || 0;
-      const carry = budgetCarryForMonth(mk, c);
-      const limit = r2(base + carry);
-      const pct = limit > 0 ? (spent.total / limit) * 100 : 0;
-      const alert = limit > 0 && pct >= 100 ? 'over' : limit > 0 && pct >= 80 ? 'warn' : '';
-      return { category: c, base, carry, limit, spentReal: spent.real, spentVirtual: spent.virtual,
-        spent: spent.total, pct, alert, rollover: budgetRolloverOn(c) };
+    const monthTransactions = monthTx(mk);
+    const virtualTransactions = isFuture ? virtualRecurringForMonth(mk) : [];
+    return BV.budgetMonthView({
+      monthKey: mk,
+      currentMonthKey: currentMonth,
+      monthTransactions,
+      virtualTransactions,
+      categories: categories.expense,
+      budgets: data.budgets || {},
+      spentForCategory: category => budgetSpentForMonth(mk, category),
+      carryForCategory: category => budgetCarryForMonth(mk, category),
+      rolloverEnabled: budgetRolloverOn,
+      round: r2
     });
-    const budgeted = rows.filter(r => r.base > 0);
-    return {
-      month: mk, isFuture, virtual,
-      payableReal: pend('expense'), payableVirtual: virt('expense'),
-      receivableReal: pend('income'), receivableVirtual: virt('income'),
-      payable: r2(pend('expense') + virt('expense')),
-      receivable: r2(pend('income') + virt('income')),
-      rows,
-      totalLimit: r2(budgeted.reduce((a, r) => a + r.limit, 0)),
-      totalBase: r2(budgeted.reduce((a, r) => a + r.base, 0)),
-      totalCarry: r2(budgeted.reduce((a, r) => a + r.carry, 0)),
-      totalSpent: r2(budgeted.reduce((a, r) => a + r.spent, 0)),
-      totalSpentVirtual: r2(budgeted.reduce((a, r) => a + r.spentVirtual, 0))
-    };
   }
   // Visão geral de mês futuro (aprovada): composição por dia,
   // totais separados e saldo ao fim do mês vindo de projectCashflow().
