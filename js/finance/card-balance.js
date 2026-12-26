@@ -25,8 +25,9 @@
     });
     const totalCents = rows.reduce((sum, row) => sum + row.cents, 0);
     if (!rows.length || billCents <= 0 || totalCents <= 0) return new Map();
-    const openCents = Math.max(0, billCents - paidCents);
-    const denominator = billCents;
+    const invoiceCents = Math.min(totalCents, billCents);
+    const openCents = Math.max(0, invoiceCents - paidCents);
+    const denominator = totalCents;
     const allocations = rows.map((row, index) => {
       const exact = row.cents * openCents / denominator;
       const floor = Math.floor(exact);
