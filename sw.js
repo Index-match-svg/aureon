@@ -67,6 +67,18 @@ self.addEventListener('fetch', event => {
   const isHtmlNav = request.mode === 'navigate' || requestUrl.pathname.endsWith('/index.html') || isRecovery;
   const htmlKey = isRecovery ? './recuperacao.html' : './index.html';
 
+  // O HTML principal é imutável dentro do cache desta versão.
+  // Nunca atualizar o index.html desta versão a partir da rede: isso poderia
+  // misturar HTML novo com módulos antigos após uma atualização incompleta.
+  if (isHtmlNav && !isRecovery) {
+    event.respondWith(
+      caches.open(CACHE)
+        .then(cache => cache.match('./index.html'))
+        .then(cached => cached || fetch(request))
+    );
+    return;
+  }
+
   if (isHtmlNav) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
