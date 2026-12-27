@@ -3105,6 +3105,7 @@
       const otherFlow = r2(monthFlow - (generatedIncome - generatedExpense));
       const prevBalance = running;
       running = r2(running + monthFlow - cardDue + virtualRec);
+      cardDueByCard.sort((a, b) => a.due.localeCompare(b.due) || a.cardName.localeCompare(b.cardName));
       projections.push({ month: mk, prevBalance, projectedBalance: running, cardDue: r2(cardDue), cardDueByCard,
         virtualRec, virtualIncome, virtualExpense, generatedIncome, generatedExpense,
         recIncome, recExpense, otherFlow, monthFlow: r2(monthFlow) });
@@ -3329,10 +3330,10 @@
     const proj = monthProjection(selectedMonth);
     if (proj) {
       // Mês futuro: visão projetada (só leitura). Mês atual/passado: realizado.
-      const endBal = proj.endBalance !== null ? proj.endBalance : bal;
-      $('balanceLabel').textContent = 'Saldo projetado ao fim do mês';
-      $('balance').textContent = money(endBal);
-      $('balance').className = 'amount ' + (endBal >= 0 ? 'green' : 'red');
+      const endBal = proj.endBalance;
+      $('balanceLabel').textContent = endBal !== null ? 'Saldo projetado ao fim do mês' : 'Saldo ao fim do mês';
+      $('balance').textContent = endBal !== null ? money(endBal) : '—';
+      $('balance').className = 'amount' + (endBal !== null ? ' ' + (endBal >= 0 ? 'green' : 'red') : '');
       $('balanceSub').textContent = proj.endBalance !== null
         ? '◐ PROJETADO · projeção de fluxo de caixa' : '◐ PROJETADO · além do horizonte de 12 meses';
       $('incomeLabel').textContent = 'Receitas recorrentes projetadas';
