@@ -870,7 +870,7 @@
       <div class="card" id="aboutCard">
         <strong>Sobre o Aureon</strong>
         <dl class="about-grid" id="aboutGrid">
-          <dt>Versão</dt><dd id="aboutVersion">Aureon v13.6.0</dd>
+          <dt>Versão</dt><dd id="aboutVersion">Aureon v14.0.0</dd>
           <dt>Schema</dt><dd id="aboutSchema">5 (aceita backup schema 4; recusa schema futuro)</dd>
           <dt>Armazenamento</dt><dd id="aboutStorage">verificando…</dd>
           <dt>Revisão</dt><dd id="aboutRevision">—</dd>
@@ -891,7 +891,7 @@
       <div class="card">
         <strong>Privacidade e armazenamento</strong>
         <p class="muted small">Sem conta, servidor ou envio automático. O IndexedDB é a fonte única dos dados; o localStorage guarda apenas um cache carimbado com a revisão (ou vira a fonte somente se o IndexedDB estiver indisponível).</p>
-        <p class="muted small" id="appVersionLine">Aureon v13.6.0 · schema 5</p>
+        <p class="muted small" id="appVersionLine">Aureon v14.0.0 · schema 5</p>
         <div class="hint">Importante: limpar os dados do navegador pode apagar os registros. Faça backups periódicos.</div>
         <div style="height:14px"></div>
         <strong>Recuperação</strong>
@@ -1399,7 +1399,7 @@
   let loadFailed = false;
   let baseRevision = 0;
   const SCHEMA = 5;
-  const APP_VERSION = '13.6.0'; // Fase 3.5 Acabamento sobre a v13.5.0
+  const APP_VERSION = '14.0.0'; // v14: evolução estrutural (módulos js/finance + core/utils), schema 5 preservado
   let loadedAppVersion = ''; // versão que gravou os dados lidos ao abrir ('' = anterior ao carimbo)
   let movementLimit = 100;
   let searchDebounceTimer = null;
