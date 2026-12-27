@@ -14,7 +14,7 @@ const monthDiff = (from, to) => {
 const make = overrides => ({
   monthKey: '2027-01',
   currentMonthKey: '2026-12',
-  isValidMonth: value => /^\\d{4}-(0[1-9]|1[0-2])$/.test(value),
+  isValidMonth: value => /^\d{4}-(0[1-9]|1[0-2])$/.test(value),
   diffMonths: monthDiff,
   recurringTotalsForMonth: () => ({
     generated: [],
