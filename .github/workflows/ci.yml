@@ -3,7 +3,7 @@ name: Aureon tests
 on:
   push:
     branches:
-      - v14-phase-2-core-utils
+      - main
   pull_request:
     branches:
       - main
