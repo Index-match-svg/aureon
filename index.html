@@ -1299,6 +1299,7 @@
 <script src="js/finance/goal-rules.js"></script>
 <script src="js/finance/movement-filters.js"></script>
 <script src="js/finance/import-rules.js"></script>
+<script src="js/finance/month-projection.js"></script>
 <script src="js/finance/net-worth-rules.js"></script>
 <script>
 
@@ -1306,6 +1307,7 @@
   'use strict';
   const R = window.AureonRecurringRules;
   const RP = window.AureonRecurringProjection;
+  const MP = window.AureonMonthProjection;
   const B = window.AureonBudgetRules;
   const BS = window.AureonBudgetSpending;
   const BV = window.AureonBudgetMonthView;
@@ -1318,6 +1320,7 @@
   if (!BV) throw new Error('AureonBudgetMonthView não foi carregado.');
   if (!R) throw new Error('AureonRecurringRules não foi carregado.');
   if (!RP) throw new Error('AureonRecurringProjection não foi carregado.');
+  if (!MP) throw new Error('AureonMonthProjection não foi carregado.');
 
   /* ===== Utilitários gerais ===== */
   const $ = id => document.getElementById(id);
@@ -2968,37 +2971,19 @@
   // Mês atual/passado retorna null: segue mostrando o realizado.
   function monthProjection(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
-    if (!isValidMonth(mk) || mk <= currentMonth) return null;
-    const horizon = diffMonths(currentMonth, mk) + 1;
-    const totals = recurringTotalsForMonth(mk);
-    const items = [
-      ...totals.generated.map(t => ({ recId: String(t.recurringKey).split('|')[0], type: t.type,
-        amount: r2(Number(t.amount) || 0), description: t.description, category: t.category || 'Outros',
-        account: t.account, day: Number(String(t.date).slice(8, 10)) || 1, date: t.date, virtual: false, status: t.status })),
-      ...totals.virtual
-    ].sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
-    let entry = null;
-    if (horizon <= 12) {
-      entry = projectCashflow(horizon).projections.find(p => p.month === mk) || null;
-    }
-    const cardDue = entry ? entry.cardDue : r2((data.cards || []).reduce((sum, c) => {
-      const dueDay = Number(c.due) || 1, closeDay = Number(c.close) || 1;
-      const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
-      if (dueDate(c, billKey).slice(0, 7) !== mk) return sum;
-      return sum + cardInvoiceState(c, billKey).open;
-    }, 0));
-    const otherFlow = entry ? entry.otherFlow : 0;
-    // Resultado do mês na mesma conta da projeção: recorrentes que ainda
-    // entram/saem (geradas pendentes/futuras + virtuais) − faturas + outros.
-    const recIncome = entry ? entry.recIncome : totals.income;
-    const recExpense = entry ? entry.recExpense : totals.expense;
-    return {
-      month: mk, items, totals, cardDue, otherFlow, recIncome, recExpense,
-      result: r2(recIncome - recExpense - cardDue + otherFlow),
-      endBalance: entry ? entry.projectedBalance : null,
-      prevBalance: entry ? entry.prevBalance : null,
-      beyondHorizon: horizon > 12
-    };
+    return MP.monthProjection({
+      monthKey: mk,
+      currentMonthKey: currentMonth,
+      isValidMonth,
+      diffMonths,
+      recurringTotalsForMonth,
+      projectCashflow,
+      cards: data.cards || [],
+      addMonths,
+      dueDate,
+      cardInvoiceState,
+      round: r2
+    });
   }
   // Patrimônio líquido no fim de cada mês: contas + metas SEM conta de reserva
   // (meta ligada já está no saldo da conta) − dívida de cartão.
