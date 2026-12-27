@@ -1280,10 +1280,47 @@
   </div>
 </div>
 
+<script src="js/core/utils.js"></script>
+<script src="js/finance/card-dates.js"></script>
+<script src="js/finance/recurring-rules.js"></script>
+<script src="js/finance/recurring-projection.js"></script>
+<script src="js/finance/budget-rules.js"></script>
+<script src="js/finance/budget-spending.js"></script>
+<script src="js/finance/budget-month-view.js"></script>
+<script src="js/finance/category-rules.js"></script>
+<script src="js/finance/sum-paid.js"></script>
+<script src="js/finance/purchase-rules.js"></script>
+<script src="js/finance/card-payments.js"></script>
+<script src="js/finance/card-balance.js"></script>
+<script src="js/finance/card-bills.js"></script>
+<script src="js/finance/cashflow-rules.js"></script>
+<script src="js/finance/invoice-state.js"></script>
+<script src="js/finance/account-balance.js"></script>
+<script src="js/finance/goal-rules.js"></script>
+<script src="js/finance/movement-filters.js"></script>
+<script src="js/finance/import-rules.js"></script>
+<script src="js/finance/month-projection.js"></script>
+<script src="js/finance/net-worth-rules.js"></script>
 <script>
 
 (() => {
   'use strict';
+  const R = window.AureonRecurringRules;
+  const RP = window.AureonRecurringProjection;
+  const MP = window.AureonMonthProjection;
+  const B = window.AureonBudgetRules;
+  const BS = window.AureonBudgetSpending;
+  const BV = window.AureonBudgetMonthView;
+  const C = window.AureonCategoryRules;
+  const SP = window.AureonSumPaid;
+  if (!C) throw new Error('AureonCategoryRules não foi carregado.');
+  if (!SP) throw new Error('AureonSumPaid não foi carregado.');
+  if (!B) throw new Error('AureonBudgetRules não foi carregado.');
+  if (!BS) throw new Error('AureonBudgetSpending não foi carregado.');
+  if (!BV) throw new Error('AureonBudgetMonthView não foi carregado.');
+  if (!R) throw new Error('AureonRecurringRules não foi carregado.');
+  if (!RP) throw new Error('AureonRecurringProjection não foi carregado.');
+  if (!MP) throw new Error('AureonMonthProjection não foi carregado.');
 
   /* ===== Utilitários gerais ===== */
   const $ = id => document.getElementById(id);
@@ -1292,93 +1329,13 @@
   const money = n => (Number(n) || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   // Converte entrada com vírgula ou ponto ("1.234,56" ou "100,50" ou "100.50") para Number seguro
-  function parseMoney(value) {
-    if (typeof value === 'number') return Number.isFinite(value) && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6 ? Math.round(value * 100) / 100 : NaN;
-    let s = String(value ?? '').trim().replace(/\s+/g, '');
-    if (!s) return NaN;
-    s = s.replace(/^R\$/i, '');
-    // Formato contábil de extrato: (1.234,56) é negativo; sinal + é aceito.
-    let sign = 1;
-    if (/^\(.*\)$/.test(s)) { sign = -1; s = s.slice(1, -1).replace(/^R\$/i, ''); }
-    if (s.startsWith('+')) s = s.slice(1);
-    else if (s.startsWith('-')) { sign = -sign; s = s.slice(1); }
-    // Agrupamento de milhar precisa ser válido: "12.34,56" não vira 1234,56.
-    // No máximo 2 casas decimais: rejeita "10,999" e notação científica ("1e3").
-    let normalized = null;
-    if (s.includes(',')) {
-      const m = s.match(/^(\d{1,3}(?:\.\d{3})+|\d+),(\d{1,2})$/);
-      if (m) normalized = m[1].replace(/\./g, '') + '.' + m[2];
-    } else if (/^\d{1,3}(\.\d{3})+$/.test(s)) {
-      normalized = s.replace(/\./g, '');
-    } else if (/^\d+(\.\d{1,2})?$/.test(s)) {
-      normalized = s;
-    }
-    if (normalized === null) return NaN;
-    const n = sign * Number(normalized);
-    return Number.isFinite(n) ? Math.round(n * 100) / 100 + 0 : NaN;
-  }
+  const { parseMoney } = window.AureonCoreUtils;
 
   // Gera ID seguro mesmo em file:// ou navegadores antigos
-  function uid() {
-    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-      return crypto.randomUUID();
-    }
-    return 'id-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
-  }
-
-  // Data local YYYY-MM-DD (evita erro de fuso horário UTC após 21h no Brasil)
-  function today() {
-    const d = new Date();
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
-  // Chave local de mês YYYY-MM a partir de Date ou string YYYY-MM-DD
-  function formatMonthKey(dateInput) {
-    if (dateInput instanceof Date) {
-      return `${dateInput.getFullYear()}-${String(dateInput.getMonth() + 1).padStart(2, '0')}`;
-    }
-    return String(dateInput || '').slice(0, 7);
-  }
-
-  // Cria Date local a partir de YYYY-MM
-  function monthKeyToDate(key) {
-    const [y, m] = String(key).split('-').map(Number);
-    return new Date(y, (m || 1) - 1, 1);
-  }
-
-  // Soma N meses a uma chave YYYY-MM
-  function addMonths(key, delta) {
-    const d = monthKeyToDate(key);
-    d.setMonth(d.getMonth() + delta);
-    return formatMonthKey(d);
-  }
-
-  // Diferença em meses (toKey - fromKey)
-  function diffMonths(fromKey, toKey) {
-    const [fy, fm] = fromKey.split('-').map(Number);
-    const [ty, tm] = toKey.split('-').map(Number);
-    return (ty - fy) * 12 + (tm - fm);
-  }
-
-  // Nome legível do mês em pt-BR
-  function formatMonthLabel(key) {
-    return monthKeyToDate(key).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
-  }
-
-  // Escape seguro para HTML
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-  }[c]));
-
-  // Proteção contra CSV Formula Injection
-  function csvSafe(val) {
-    let s = String(val ?? '');
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
-    return '"' + s.replace(/"/g, '""') + '"';
-  }
+  const {
+    uid, today, formatMonthKey, monthKeyToDate, addMonths, diffMonths,
+    formatMonthLabel, esc, csvSafe
+  } = window.AureonCoreUtils;
 
   /* ===== Notificações Toast ===== */
   function toast(message, type = 'ok', actionLabel = '', actionFn = null) {
@@ -1477,18 +1434,7 @@
     });
   }
 
-  function isValidDate(d) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))) return false;
-    const [y, m, dd] = String(d).split('-').map(Number);
-    const dt = new Date(y, m - 1, dd);
-    return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === dd;
-  }
-  function isValidMonth(k) {
-    if (!/^\d{4}-\d{2}$/.test(String(k || ''))) return false;
-    const m = Number(String(k).slice(5, 7));
-    return m >= 1 && m <= 12;
-  }
-  const centsOk = n => Number.isFinite(n) && Math.abs(n * 100 - Math.round(n * 100)) < 1e-6;
+  const { isValidDate, isValidMonth, centsOk } = window.AureonCoreUtils;
 
   // Escolhe a cópia mais recente. Revisão e timestamp representam recência dos
   // dados; schema só desempata quando ambas as cópias representam a mesma revisão.
@@ -2289,133 +2235,55 @@
   };
 
   /* ===== Cálculos Financeiros ===== */
-  const sumPaid = (arr, type) =>
-    Math.round(arr.filter(x => x.type === type && x.status !== 'pending').reduce((a, x) => a + (Number(x.amount) || 0), 0) * 100) / 100;
+  const sumPaid = (...args) => SP.sumPaid(...args);
 
   const monthTx = (key = selectedMonth) =>
     allTxView().filter(x => formatMonthKey(x.date) === key);
 
-  function byCategory(arr, type = 'expense') {
-    const map = {};
-    arr
-      .filter(x => x.type === type && x.status !== 'pending')
-      .forEach(x => {
-        const cat = x.category || 'Outros';
-        map[cat] = (map[cat] || 0) + (Number(x.amount) || 0);
-      });
-    return Object.entries(map).map(([k, v]) => [k, Math.round(v * 100) / 100]).sort((a, b) => b[1] - a[1]);
-  }
+  const byCategory = (...args) => C.byCategory(...args);
 
-  // Retorna o valor da parcela de uma compra que cai em um determinado mês (YYYY-MM)
-  function purchaseInstallmentForMonth(p, targetMonth) {
-    const startMonth = p.month || formatMonthKey(p.date);
-    const totalInst = Math.max(1, Number(p.installments) || 1);
-    const idx = diffMonths(startMonth, targetMonth);
-    if (idx >= 0 && idx < totalInst) {
-      return instAmount(p, idx);
+  const {
+    purchaseInstallmentForMonth, instAmount, dueDate, billingMonth, validateInvoicePayment
+  } = window.AureonCardDates;
+  const CB = window.AureonCardBalance;
+  const CF = window.AureonCashflowRules;
+  const IS = window.AureonInvoiceState;
+  const AB = window.AureonAccountBalance;
+  const GR = window.AureonGoalRules;
+
+  // Cálculo puro do saldo comprometido em compras parceladas.
+  const purchaseRemaining = p => CB.purchaseRemaining(p, {
+    startMonth: p.month || formatMonthKey(p.date),
+    purchases: data.purchases,
+    addMonths,
+    currentMonth: formatMonthKey(new Date()),
+    installmentAmount: instAmount,
+    paidTotal: cardPaidTotal,
+    billTotal: (cardId, monthKey) => {
+      // A fatura continua sendo calculável pelo ID gravado nas compras,
+      // mesmo que o cadastro do cartão tenha sido removido. Assim, o pagamento
+      // é rateado uma vez pelo total da fatura, não abatido de cada compra.
+      return cardBill({ id: cardId }, monthKey);
     }
-    return 0;
-  }
-
-  // Valor da parcela idx (0-based); a última absorve a diferença de centavos
-  function instAmount(p, idx) {
-    const n = Math.max(1, Number(p.installments) || 1);
-    const tot = Math.round((Number(p.amount) || 0) * 100);
-    if (!Number.isInteger(idx) || idx < 0 || idx >= n) return 0;
-    const base = Math.floor(tot / n);
-    return (idx === n - 1 ? tot - base * (n - 1) : base) / 100;
-  }
-
-  // Data de vencimento da fatura do mês (se vence antes/no fechamento, cai no mês seguinte)
-  function dueDate(c, billKey) {
-    const close = Number(c.close) || 1, due = Number(c.due) || 1;
-    const key = due <= close ? addMonths(billKey, 1) : billKey;
-    const [y, m] = key.split('-').map(Number);
-    const last = new Date(y, m, 0).getDate();
-    return `${key}-${String(Math.min(due, last)).padStart(2, '0')}`;
-  }
-
-  // Mês da fatura: compras a partir do dia de fechamento entram na fatura seguinte
-  function billingMonth(date, card) {
-    const key = formatMonthKey(date);
-    const day = Number(String(date).slice(8, 10)) || 1;
-    if (!card) return key;
-    const [y, m] = key.split('-').map(Number);
-    const lastDay = new Date(y, m, 0).getDate();
-    // Fechamento dia 30/31 em mês curto (fevereiro): vale o último dia do mês.
-    const closeDay = Math.min(Number(card.close) || 1, lastDay);
-    return day >= closeDay ? addMonths(key, 1) : key;
-  }
-
-  // Valor das parcelas ainda em aberto. Pagamento parcial quita só a parte paga
-  // (rateada na fatura do mês); pagamento agendado (data futura) ainda não libera
-  // limite. Mês passado sem nenhum pagamento registrado é presumido quitado fora
-  // do app e não ressuscita quando um pagamento novo aparece.
-  function purchaseRemaining(p) {
-    const total = Math.max(1, Number(p.installments) || 1);
-    const start = p.month || formatMonthKey(p.date);
-    const curMonth = formatMonthKey(new Date());
-    let sumCents = 0;
-    for (let i = 0; i < total; i++) {
-      const mKey = addMonths(start, i);
-      const instCents = Math.round(instAmount(p, i) * 100);
-      if (!instCents) continue;
-      const paidCents = p.cardId ? Math.round(cardPaidTotal(p.cardId, mKey) * 100) : 0;
-      if (mKey < curMonth && paidCents === 0) continue;
-      if (paidCents === 0) { sumCents += instCents; continue; }
-      const card = data.cards.find(c => c.id === p.cardId);
-      const billCents = card ? Math.round(cardBill(card, mKey) * 100) : instCents;
-      const openCents = Math.max(0, billCents - paidCents);
-      sumCents += billCents > 0 ? Math.round(instCents * openCents / billCents) : 0;
-    }
-    return sumCents / 100;
-  }
+  });
 
   const r2 = v => Math.round(v * 100) / 100;
 
-  // Cada parcela de compra no cartão é uma despesa na categoria, no mês da sua fatura (não mexe no saldo das contas)
-  function cardCharges() {
-    const out = [];
-    data.purchases.forEach(p => {
-      const n = Math.max(1, Number(p.installments) || 1);
-      const start = p.month || formatMonthKey(p.date);
-      const card = data.cards.find(c => c.id === p.cardId);
-      for (let i = 0; i < n; i++) {
-        const k = addMonths(start, i);
-        const [y, m] = k.split('-').map(Number);
-        const day = Math.min(Number(String(p.date).slice(8, 10)) || 1, new Date(y, m, 0).getDate());
-        out.push({ id: p.id + '#' + i, type: 'expense', amount: instAmount(p, i), description: `${p.description} (${i + 1}/${n})`,
-          category: p.category || 'Compras', date: `${k}-${String(day).padStart(2, '0')}`, account: card ? card.name : 'Cartão', status: 'paid', cardCharge: true, cardId: p.cardId });
-      }
-    });
-    return out;
-  }
+  // Composição pura das parcelas para relatórios e categorias.
+  const cardCharges = () => window.AureonCardBills.cardCharges(data.purchases, data.cards, {
+    formatMonthKey, addMonths, installmentAmount: instAmount
+  });
   const allTxView = () => data.tx.concat(cardCharges());
-  // Pagamento com data futura ainda não pagou nada: não conta como fatura paga nem sai do saldo.
-  const cardPayments = (cardId, key) => data.tx.filter(x => x.type === 'transfer' && x.toCard && x.status !== 'pending'
-    && x.date <= today() && (!cardId || x.toCard === cardId) && (!key || x.cardMonth === key));
-  // Inclui pagamentos agendados (data futura): impede pagar a mesma fatura duas vezes.
-  const cardCommittedTotal = (cardId, key) => data.tx
-    .filter(x => x.type === 'transfer' && x.toCard === cardId && x.status !== 'pending' && x.cardMonth === key)
-    .reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
-  const paidInvoiceMonths = cardId => new Set(data.tx
-    .filter(x => x.type === 'transfer' && x.toCard === cardId && x.status !== 'pending' && x.cardMonth)
-    .map(x => x.cardMonth));
-  function purchaseMonths(p) {
-    const n = Math.max(1, Number(p.installments) || 1);
-    const start = p.month || formatMonthKey(p.date);
-    return Array.from({ length: n }, (_, i) => addMonths(start, i));
-  }
+  // Regras puras de pagamentos: data efetiva e compromisso são conceitos distintos.
+  const CP = window.AureonCardPayments;
+  const cardPayments = (cardId, key) => CP.paymentsFor(data.tx, cardId, key, today());
+  const cardCommittedTotal = (cardId, key) => CP.committedTotal(data.tx, cardId, key);
+  const paidInvoiceMonths = cardId => CP.paidInvoiceMonths(data.tx, cardId);
+  const { purchaseMonths } = window.AureonPurchaseRules;
   // Compra com parcela em fatura já paga não pode mudar valor/data/parcelas/cartão:
   // isso reabriria a fatura paga ou duplicaria o pagamento.
-  function purchaseHasPaidInvoice(p) {
-    const paid = paidInvoiceMonths(p.cardId);
-    return purchaseMonths(p).some(k => paid.has(k));
-  }
-  // Pagamento de fatura nunca passa do valor em aberto (o excedente não some).
-  function validateInvoicePayment(amount, open) {
-    return Number.isFinite(amount) && amount > 0 && Math.round(amount * 100) <= Math.round(open * 100);
-  }
+  const purchaseHasPaidInvoice = p => window.AureonPurchaseRules.purchaseHasPaidInvoice(p, data.tx);
+  // Validação do pagamento de fatura fornecida pelo módulo financeiro de cartão.
   function accountDeleteMessage(a) {
     const opening = Number(a.opening) || 0;
     if (opening > 0) return `Remover a conta "${a.name}"? Ela tem saldo inicial de ${money(opening)}: ao remover, o saldo total diminuirá ${money(opening)}.`;
@@ -2423,7 +2291,12 @@
     return `Remover a conta "${a.name}"?`;
   }
   const cardPaidTotal = (cardId, key) => cardPayments(cardId, key).reduce((a, x) => a + Math.round((Number(x.amount) || 0) * 100), 0) / 100;
-  const cardBill = (c, key) => r2(data.purchases.filter(p => p.cardId === c.id).reduce((a, p) => a + purchaseInstallmentForMonth(p, key), 0));
+  const cardBill = (c, key) => window.AureonCardBills.cardBill(data.purchases, c.id, key, purchaseInstallmentForMonth);
+  // Única composição de valores e estado de fatura consumida pelas telas e projeções.
+  const cardInvoiceState = (c, key, todayKey = today()) => IS.invoiceState({
+    bill: cardBill(c, key), paid: cardPaidTotal(c.id, key),
+    committed: cardCommittedTotal(c.id, key), due: dueDate(c, key), today: todayKey
+  });
 
   /* ===== Fase 3.3: uso diário (C1–C3) ===== */
   const TEMPLATES_MAX = 24;
@@ -2436,14 +2309,8 @@
       cardId: c.id, cardName: c.name,
       rows: Array.from({ length: n }, (_, i) => {
         const billMonth = addMonths(fromMonth, i);
-        const bill = cardBill(c, billMonth);
-        const committed = cardCommittedTotal(c.id, billMonth);
-        const paid = cardPaidTotal(c.id, billMonth);
-        const open = Math.max(0, r2(bill - committed));
-        const due = dueDate(c, billMonth);
-        const status = bill <= 0 ? 'sem-fatura' : open <= 0 ? (paid >= bill ? 'paga' : 'agendada')
-          : due < today() ? 'vencida' : committed > 0 ? 'parcial' : 'aberta';
-        return { billMonth, bill, committed, paid, open, due, status, overdue: status === 'vencida' };
+        const state = cardInvoiceState(c, billMonth);
+        return { billMonth, ...state };
       })
     }));
   }
@@ -2469,11 +2336,9 @@
     (data.cards || []).forEach(c => {
       [-1, 0, 1].forEach(off => {
         const billMonth = addMonths(curMonth, off);
-        const bill = cardBill(c, billMonth);
-        if (bill <= 0) return;
-        const open = Math.max(0, r2(bill - cardCommittedTotal(c.id, billMonth)));
-        if (open <= 0) return;
-        const due = dueDate(c, billMonth);
+        const state = cardInvoiceState(c, billMonth, todayStr);
+        if (state.bill <= 0 || state.open <= 0) return;
+        const { bill, open, due } = state;
         if (due < curMonth + '-01' || due > limitDate) return;
         const d = daysDiff(due);
         out.push({ kind: 'invoice', id: c.id, cardId: c.id, cardName: c.name, billMonth,
@@ -2503,22 +2368,8 @@
     return created;
   }
 
-  // Saldo de uma conta em centavos inteiros: saldo inicial + realizados; transferências movem entre contas
-  function accountBalance(a) {
-    let c = Math.round((Number(a.opening) || 0) * 100);
-    const t0 = today();
-    data.tx.forEach(x => {
-      if (x.status === 'pending' || x.date > t0) return;
-      const v = Math.round((Number(x.amount) || 0) * 100);
-      if (x.type === 'income' && x.account === a.name) c += v;
-      else if (x.type === 'expense' && x.account === a.name) c -= v;
-      else if (x.type === 'transfer') {
-        if (x.account === a.name) c -= v;
-        if (x.toAccount === a.name) c += v;
-      }
-    });
-    return c / 100;
-  }
+  // Adaptador da UI: mantém data e data de referência fora do módulo puro.
+  const accountBalance = a => AB.accountBalance(a, data.tx, today());
   const openingTotal = () => data.accounts.reduce((t, a) => t + Math.round((Number(a.opening) || 0) * 100), 0) / 100;
 
   function fillAccountSelects() {
@@ -2554,14 +2405,7 @@
     }).join('');
   }
 
-  // Ordena lançamentos por data decrescente (mais recentes primeiro)
-  function sortTxDesc(arr) {
-    return arr.slice().sort((a, b) => {
-      const cmp = String(b.date || '').localeCompare(String(a.date || ''));
-      if (cmp !== 0) return cmp;
-      return String(b.createdAt || b.id || '').localeCompare(String(a.createdAt || a.id || ''));
-    });
-  }
+  const { sortTxDesc } = window.AureonCoreUtils;
 
   /* ===== Renderização ===== */
   function catIcon(cat, type) {
@@ -2634,15 +2478,15 @@
   }
 
   function goalPlan(g) {
-    const left = Math.max(0, (Number(g.target) || 0) - (Number(g.saved) || 0));
-    if (left <= 0) return '<div class="small green" style="margin-top:8px">Meta concluída ✓</div>';
-    if (!g.deadline) return '';
-    const br = String(g.deadline).split('-').reverse().join('/');
-    const m = diffMonths(formatMonthKey(new Date()), String(g.deadline).slice(0, 7));
-    if (String(g.deadline) < today()) return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(br)} · faltam ${money(left)}</div>`;
-    // Meses inclusivos: guardar neste mês e no mês do prazo conta os dois.
-    const months = Math.max(1, m + 1);
-    return `<div class="small muted" style="margin-top:8px">Prazo ${esc(br)} · guardar ${money(left / months)} por mês (${months} ${months === 1 ? 'mês' : 'meses'})</div>`;
+    const plan = GR.goalDeadlinePlan(g, {
+      todayKey: today(),
+      currentMonth: formatMonthKey(new Date()),
+      diffMonths
+    });
+    if (plan.status === 'completed') return '<div class="small green" style="margin-top:8px">Meta concluída ✓</div>';
+    if (plan.status === 'none') return '';
+    if (plan.status === 'overdue') return `<div class="small red" style="margin-top:8px">Prazo vencido em ${esc(plan.deadlineBR)} · faltam ${money(plan.left)}</div>`;
+    return `<div class="small muted" style="margin-top:8px">Prazo ${esc(plan.deadlineBR)} · guardar ${money(plan.monthlyAmount)} por mês (${plan.months} ${plan.months === 1 ? 'mês' : 'meses'})</div>`;
   }
 
   function goalsHTML() {
@@ -2650,9 +2494,7 @@
       return '<div class="card empty">Você ainda não criou metas. Comece com uma reserva de emergência ou um objetivo pessoal.</div>';
     }
     return data.goals.map(g => {
-      const target = Math.max(0.01, Number(g.target) || 0);
-      const saved = Math.max(0, Number(g.saved) || 0);
-      const pct = Math.min(100, (saved / target) * 100);
+      const { target, saved, percent: pct } = GR.goalProgress(g);
       return `
         <div class="card">
           <div class="row">
@@ -2729,17 +2571,16 @@
     } else {
       $('cardList').innerHTML = data.cards.map(c => {
         const limit = Math.max(0.01, Number(c.limit) || 0);
-        const billMonth = data.purchases
-          .filter(p => p.cardId === c.id)
-          .reduce((a, p) => a + purchaseInstallmentForMonth(p, selectedMonth), 0);
+        const invoice = cardInvoiceState(c, selectedMonth);
+        const billMonth = invoice.bill;
         // Limite usado = parcelas ainda não quitadas (faturas pagas liberam o respectivo valor)
         const cardPurchases = data.purchases.filter(p => p.cardId === c.id);
         const used = Math.max(0, r2(cardPurchases.reduce((a, p) => a + purchaseRemaining(p), 0)));
         const available = limit - used;
         const pct = Math.min(100, (used / limit) * 100);
-        const paidInv = cardPaidTotal(c.id, selectedMonth);
-        const committedInv = cardCommittedTotal(c.id, selectedMonth);
-        const openInv = Math.max(0, r2(billMonth - committedInv));
+        const paidInv = invoice.paid;
+        const committedInv = invoice.committed;
+        const openInv = invoice.open;
         const barClass = pct >= 90 ? 'bar over' : pct >= 70 ? 'bar warn' : 'bar';
         return `
           <div class="card">
@@ -3032,21 +2873,10 @@
   }
 
 
-  const normalizeMovementSearch = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  function filterMovementTransactions(transactions, filters, monthKey) {
-    const query = normalizeMovementSearch(filters.query);
-    return transactions.filter(x => {
-      const okType = filters.type === 'all' || x.type === filters.type;
-      const okCategory = filters.category === 'all' || x.category === filters.category;
-      const okStatus = filters.status === 'all' || (x.status || 'paid') === filters.status;
-      const okPeriod = filters.period !== 'month' || formatMonthKey(x.date) === monthKey;
-      const dateBR = /^\d{4}-\d{2}-\d{2}$/.test(String(x.date || ''))
-        ? String(x.date).split('-').reverse().join('/') : '';
-      const amountBR = Number.isFinite(Number(x.amount)) ? money(Number(x.amount)) : '';
-      const searchable = normalizeMovementSearch(`${x.description || ''} ${x.category || ''} ${x.account || ''} ${x.amount || ''} ${amountBR} ${x.date || ''} ${dateBR} ${x.toAccount || ''}`);
-      return okType && okCategory && okStatus && okPeriod && (!query || searchable.includes(query));
-    });
-  }
+  const MF = window.AureonMovementFilters;
+  const normalizeMovementSearch = MF.normalizeMovementSearch;
+  const filterMovementTransactions = (transactions, filters, monthKey) =>
+    MF.filterMovementTransactions(transactions, filters, monthKey, { formatMonthKey, money });
 
   let movementFilterKey = '';
   function renderMovements() {
@@ -3087,137 +2917,73 @@
      ainda não gerado. Só leitura — nunca vira lançamento nos dados.
      Mês já gerado (generated ou recurringKey) fica fora, sem dupla contagem. */
   function virtualRecurringForMonth(mk) {
-    if (!isValidMonth(mk)) return [];
-    const [y, mo] = mk.split('-').map(Number);
-    const lastDay = new Date(y, mo, 0).getDate();
-    return (data.recurring || [])
-      .filter(r => r.active !== false && mk >= r.startMonth && (!r.endMonth || mk <= r.endMonth)
-        && !(r.generated || []).includes(mk)
-        && !data.tx.some(t => t.recurringKey === r.id + '|' + mk))
-      .map(r => {
-        const day = Math.min(Number(r.day) || 1, lastDay);
-        return { recId: r.id, type: r.type, amount: r2(Number(r.amount) || 0),
-          description: r.description, category: r.category || 'Outros', account: r.account,
-          day, date: `${mk}-${String(day).padStart(2, '0')}`, virtual: true };
-      })
-      .sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
+    return RP.virtualRecurringForMonth(data.recurring || [], data.tx || [], mk, {
+      isValidMonth, isScheduledForMonth: R.isScheduledForMonth,
+      hasOccurrence: R.hasOccurrence, recurringDate: R.recurringDate, round: r2
+    });
   }
   // Totais recorrentes do mês: geradas (lançamento real com recurringKey) +
   // virtuais, separados por direção. É a base do D1 e da visão projetada.
   function recurringTotalsForMonth(mk) {
-    const generated = data.tx.filter(t => t.recurringKey && String(t.recurringKey).split('|')[1] === mk
-      && ['income', 'expense'].includes(t.type));
     const virtual = virtualRecurringForMonth(mk);
-    const sum = (list, type) => r2(list.filter(x => x.type === type).reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    return {
-      generated, virtual,
-      generatedIncome: sum(generated, 'income'), generatedExpense: sum(generated, 'expense'),
-      virtualIncome: sum(virtual, 'income'), virtualExpense: sum(virtual, 'expense'),
-      income: r2(sum(generated, 'income') + sum(virtual, 'income')),
-      expense: r2(sum(generated, 'expense') + sum(virtual, 'expense'))
-    };
+    return RP.recurringTotalsForMonth(data.tx || [], virtual, mk, r2);
   }
   const budgetRolloverOn = cat => !!(data.budgetRollover && data.budgetRollover[cat]);
   // Gasto da categoria no mês: realizado/pendente real (inclui parcela de
   // cartão) + recorrência virtual, só em mês futuro (passado não se reescreve).
   function budgetSpentForMonth(mk, cat) {
-    const real = r2(monthTx(mk).filter(x => x.type === 'expense' && (x.category || 'Outros') === cat)
-      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    const virtual = mk > formatMonthKey(new Date())
-      ? r2(virtualRecurringForMonth(mk).filter(x => x.type === 'expense' && x.category === cat)
-          .reduce((a, x) => a + x.amount, 0))
-      : 0;
-    return { real, virtual, total: r2(real + virtual) };
+    const currentMonth = formatMonthKey(new Date());
+    const virtual = mk > currentMonth ? virtualRecurringForMonth(mk) : [];
+    return BS.budgetSpentForMonth(monthTx(mk), virtual, mk, currentMonth, cat, r2);
   }
   // Rollover: a sobra (limite efetivo − gasto, só se positiva) do mês anterior
   // aumenta o limite, com teto de 1× o limite base. Só rola a partir do mês em
   // que foi ligado (since); estouro não vira dívida no mês seguinte.
   function budgetCarryForMonth(mk, cat) {
-    const base = Number((data.budgets || {})[cat]) || 0;
-    const cfg = data.budgetRollover && data.budgetRollover[cat];
-    if (!base || !cfg) return 0;
-    const since = isValidMonth(cfg.since) ? cfg.since : mk;
-    if (mk <= since) return 0;
-    let carry = 0;
-    for (let k = since; k < mk; k = addMonths(k, 1)) {
-      const effective = r2(base + carry);
-      const leftover = r2(effective - budgetSpentForMonth(k, cat).total);
-      carry = Math.min(base, Math.max(0, leftover));
-      if (diffMonths(since, k) > 60) break; // trava de segurança
-    }
-    return r2(carry);
+    return BS.budgetCarryForMonth(mk, cat, data.budgets || {}, data.budgetRollover, {
+      isValidMonth,
+      addMonths,
+      diffMonths,
+      spentForMonth: (month, category) => budgetSpentForMonth(month, category),
+      calculateCarry: B.calculateCarry
+    });
   }
   function budgetMonthView(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
     const isFuture = mk > currentMonth;
-    const m = monthTx(mk);
-    const virtual = isFuture ? virtualRecurringForMonth(mk) : [];
-    const pend = t => r2(m.filter(x => x.type === t && x.status === 'pending')
-      .reduce((a, x) => a + (Number(x.amount) || 0), 0));
-    const virt = t => r2(virtual.filter(x => x.type === t).reduce((a, x) => a + x.amount, 0));
-    const b = data.budgets || {};
-    const cats = categories.expense.filter(c => b[c] > 0 || budgetSpentForMonth(mk, c).total > 0);
-    const rows = cats.map(c => {
-      const spent = budgetSpentForMonth(mk, c);
-      const base = Number(b[c]) || 0;
-      const carry = budgetCarryForMonth(mk, c);
-      const limit = r2(base + carry);
-      const pct = limit > 0 ? (spent.total / limit) * 100 : 0;
-      const alert = limit > 0 && pct >= 100 ? 'over' : limit > 0 && pct >= 80 ? 'warn' : '';
-      return { category: c, base, carry, limit, spentReal: spent.real, spentVirtual: spent.virtual,
-        spent: spent.total, pct, alert, rollover: budgetRolloverOn(c) };
+    const monthTransactions = monthTx(mk);
+    const virtualTransactions = isFuture ? virtualRecurringForMonth(mk) : [];
+    return BV.budgetMonthView({
+      monthKey: mk,
+      currentMonthKey: currentMonth,
+      monthTransactions,
+      virtualTransactions,
+      categories: categories.expense,
+      budgets: data.budgets || {},
+      spentForCategory: category => budgetSpentForMonth(mk, category),
+      carryForCategory: category => budgetCarryForMonth(mk, category),
+      rolloverEnabled: budgetRolloverOn,
+      round: r2
     });
-    const budgeted = rows.filter(r => r.base > 0);
-    return {
-      month: mk, isFuture, virtual,
-      payableReal: pend('expense'), payableVirtual: virt('expense'),
-      receivableReal: pend('income'), receivableVirtual: virt('income'),
-      payable: r2(pend('expense') + virt('expense')),
-      receivable: r2(pend('income') + virt('income')),
-      rows,
-      totalLimit: r2(budgeted.reduce((a, r) => a + r.limit, 0)),
-      totalBase: r2(budgeted.reduce((a, r) => a + r.base, 0)),
-      totalCarry: r2(budgeted.reduce((a, r) => a + r.carry, 0)),
-      totalSpent: r2(budgeted.reduce((a, r) => a + r.spent, 0)),
-      totalSpentVirtual: r2(budgeted.reduce((a, r) => a + r.spentVirtual, 0))
-    };
   }
   // Visão geral de mês futuro (aprovada): composição por dia,
   // totais separados e saldo ao fim do mês vindo de projectCashflow().
   // Mês atual/passado retorna null: segue mostrando o realizado.
   function monthProjection(mk = selectedMonth) {
     const currentMonth = formatMonthKey(new Date());
-    if (!isValidMonth(mk) || mk <= currentMonth) return null;
-    const horizon = diffMonths(currentMonth, mk) + 1;
-    const totals = recurringTotalsForMonth(mk);
-    const items = [
-      ...totals.generated.map(t => ({ recId: String(t.recurringKey).split('|')[0], type: t.type,
-        amount: r2(Number(t.amount) || 0), description: t.description, category: t.category || 'Outros',
-        account: t.account, day: Number(String(t.date).slice(8, 10)) || 1, date: t.date, virtual: false, status: t.status })),
-      ...totals.virtual
-    ].sort((a, b) => a.day - b.day || String(a.description).localeCompare(String(b.description), 'pt-BR'));
-    let entry = null;
-    if (horizon <= 12) {
-      entry = projectCashflow(horizon).projections.find(p => p.month === mk) || null;
-    }
-    const cardDue = entry ? entry.cardDue : r2((data.cards || []).reduce((sum, c) => {
-      const dueDay = Number(c.due) || 1, closeDay = Number(c.close) || 1;
-      const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
-      if (dueDate(c, billKey).slice(0, 7) !== mk) return sum;
-      return sum + Math.max(0, r2(cardBill(c, billKey) - cardCommittedTotal(c.id, billKey)));
-    }, 0));
-    const otherFlow = entry ? entry.otherFlow : 0;
-    // Resultado do mês na mesma conta da projeção: recorrentes que ainda
-    // entram/saem (geradas pendentes/futuras + virtuais) − faturas + outros.
-    const recIncome = entry ? entry.recIncome : totals.income;
-    const recExpense = entry ? entry.recExpense : totals.expense;
-    return {
-      month: mk, items, totals, cardDue, otherFlow, recIncome, recExpense,
-      result: r2(recIncome - recExpense - cardDue + otherFlow),
-      endBalance: entry ? entry.projectedBalance : null,
-      prevBalance: entry ? entry.prevBalance : null,
-      beyondHorizon: horizon > 12
-    };
+    return MP.monthProjection({
+      monthKey: mk,
+      currentMonthKey: currentMonth,
+      isValidMonth,
+      diffMonths,
+      recurringTotalsForMonth,
+      projectCashflow,
+      cards: data.cards || [],
+      addMonths,
+      dueDate,
+      cardInvoiceState,
+      round: r2
+    });
   }
   // Patrimônio líquido no fim de cada mês: contas + metas SEM conta de reserva
   // (meta ligada já está no saldo da conta) − dívida de cartão.
@@ -3244,25 +3010,10 @@
       return sum + Math.max(0, hist.filter(h => h.date <= monthEnd)
         .reduce((a, h) => a + (Number(h.amount) || 0), 0));
     }, 0));
-    const cardDebt = r2((data.cards || []).reduce((sum, c) => {
-      let debt = 0;
-      (data.purchases || []).filter(p => p.cardId === c.id).forEach(p => {
-        const n = Math.max(1, Number(p.installments) || 1);
-        const start = p.month || formatMonthKey(p.date);
-        for (let i = 0; i < n; i++) {
-          const billMonth = addMonths(start, i);
-          if (billMonth > mk) debt += instAmount(p, i);
-          else if (billMonth === mk) {
-            const paid = data.tx.filter(x => x.type === 'transfer' && x.toCard === c.id
-              && x.cardMonth === mk && x.status !== 'pending' && x.date <= monthEnd)
-              .reduce((a, x) => a + (Number(x.amount) || 0), 0);
-            const bill = cardBill(c, mk);
-            debt += bill > 0 ? instAmount(p, i) * Math.max(0, r2(bill - paid)) / bill : 0;
-          }
-        }
-      });
-      return sum + debt;
-    }, 0));
+    const cardDebt = window.AureonNetWorthRules.cardDebtAtMonth(
+      data.cards || [], data.purchases || [], data.tx || [], mk,
+      { addMonths, formatMonthKey, installmentAmount: instAmount,
+        billFor: (cardId, key) => cardBill({ id: cardId }, key) });
     return { month: mk, accountsTotal, goalsTotal, cardDebt,
       netWorth: r2(accountsTotal + goalsTotal - cardDebt) };
   }
@@ -3287,10 +3038,11 @@
       budgetRows: budget.rows.filter(r => r.base > 0),
       goals: (data.goals || []).map(g => ({ name: g.name, saved: Number(g.saved) || 0,
         target: Number(g.target) || 0, reserveAccount: g.reserveAccount || '' })),
-      invoices: (data.cards || []).map(c => ({ cardName: c.name, bill: cardBill(c, mk),
-        paid: cardPaidTotal(c.id, mk), due: dueDate(c, mk),
-        open: Math.max(0, r2(cardBill(c, mk) - cardCommittedTotal(c.id, mk))) }))
-        .filter(x => x.bill > 0),
+      invoices: (data.cards || []).map(c => {
+        const invoice = cardInvoiceState(c, mk);
+        return { cardName: c.name, bill: invoice.bill, paid: invoice.paid,
+          due: invoice.due, open: invoice.open };
+      }).filter(x => x.bill > 0),
       prevYear: { month: prevYear, income: sumPaid(py, 'income'), expense: sumPaid(py, 'expense'),
         result: r2(sumPaid(py, 'income') - sumPaid(py, 'expense')) }
     };
@@ -3308,26 +3060,9 @@
     const currentMonth = todayStr.slice(0, 7);
     const accountNames = new Set((data.accounts || []).map(a => a.name));
     const startBalance = r2((data.accounts || []).reduce((t, a) => t + accountBalance(a), 0));
-    // Efeito em caixa de um lançamento fora do saldo base. null = já contado
-    // em outro lugar (fatura) ou neutro (transferência entre contas).
-    const cashEffect = x => {
-      const v = Number(x.amount) || 0;
-      if (x.type === 'income') return v;
-      if (x.type === 'expense') return -v;
-      if (x.type === 'transfer') {
-        if (x.toCard) return x.status === 'pending' ? null : -v; // pendente: fatura conta; agendado: sai no pagamento
-        const fromKnown = accountNames.has(x.account);
-        const toKnown = x.toAccount && accountNames.has(x.toAccount);
-        if (fromKnown && toKnown) return null;
-        if (fromKnown) return -v;
-        if (toKnown) return v;
-        return null;
-      }
-      return null;
-    };
     const overduePending = r2(data.tx
       .filter(x => x.status === 'pending' && x.date < todayStr)
-      .reduce((acc, x) => acc + (cashEffect(x) || 0), 0));
+      .reduce((acc, x) => acc + (CF.cashEffect(x, accountNames) || 0), 0));
     let running = r2(startBalance + overduePending);
     const projections = [];
     const [sy, sm] = currentMonth.split('-').map(Number);
@@ -3337,7 +3072,7 @@
       // Pendentes do mês e futuros já marcados pagos/agendados (ainda não no saldo).
       const monthFlow = data.tx
         .filter(x => formatMonthKey(x.date) === mk && (x.status === 'pending' ? x.date >= todayStr : x.date > todayStr))
-        .reduce((acc, x) => acc + (cashEffect(x) || 0), 0);
+        .reduce((acc, x) => acc + (CF.cashEffect(x, accountNames) || 0), 0);
       // Fatura agrupada pelo mês do vencimento. Vencida dentro do mês corrente
       // entra no primeiro mês; meses anteriores presumem-se quitados fora do app.
       const cardDueByCard = [];
@@ -3347,9 +3082,8 @@
         const billKey = dueDay <= closeDay ? addMonths(mk, -1) : mk;
         const due = dueDate(c, billKey);
         if (due.slice(0, 7) !== mk) return sum;
-        const bill = cardBill(c, billKey);
-        const committed = cardCommittedTotal(c.id, billKey); // pago + agendado
-        const open = Math.max(0, r2(bill - committed));
+        const invoice = cardInvoiceState(c, billKey);
+        const { open } = invoice;
         if (open > 0) cardDueByCard.push({ cardId: c.id, cardName: c.name, billMonth: billKey, due, open });
         return sum + open;
       }, 0);
@@ -3371,6 +3105,7 @@
       const otherFlow = r2(monthFlow - (generatedIncome - generatedExpense));
       const prevBalance = running;
       running = r2(running + monthFlow - cardDue + virtualRec);
+      cardDueByCard.sort((a, b) => a.due.localeCompare(b.due) || a.cardName.localeCompare(b.cardName));
       projections.push({ month: mk, prevBalance, projectedBalance: running, cardDue: r2(cardDue), cardDueByCard,
         virtualRec, virtualIncome, virtualExpense, generatedIncome, generatedExpense,
         recIncome, recExpense, otherFlow, monthFlow: r2(monthFlow) });
@@ -3385,31 +3120,10 @@
     const d = `${m[1]}-${m[2]}-${m[3]}`;
     return isValidDate(d) ? d : '';
   }
-  function classifyImportRow(row, existingTx = data.tx) {
-    if (row.externalId && existingTx.some(t => t.externalId && t.externalId === row.externalId)) return 'duplicate';
-    // Concilia só com pendente da mesma direção: estorno (+) não quita despesa.
-    const wantType = Number(row.amount) >= 0 ? 'income' : 'expense';
-    const match = existingTx.find(t => t.status === 'pending' && (t.type === wantType || !t.type) && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
-    if (match) return 'reconcile';
-    if (Number(row.amount) < 0 && /fatura|pagamento\s+cartao|pgto\s+cartao/i.test(row.description || '')) return 'card_payment';
-    if (/transf/i.test(row.description || '')) return 'transfer';
-    return 'new';
-  }
-  // Classifica o lote inteiro: duplicidade dentro do próprio arquivo e cada
-  // pendente concilia no máximo uma linha.
-  function classifyImportBatch(rows, existingTx = data.tx) {
-    const seenExternal = new Set(existingTx.map(t => t.externalId).filter(Boolean));
-    const usedPending = new Set();
-    return rows.map(row => {
-      if (row.externalId && seenExternal.has(row.externalId)) return { classification: 'duplicate' };
-      if (row.externalId) seenExternal.add(row.externalId);
-      const wantType = Number(row.amount) >= 0 ? 'income' : 'expense';
-      const match = existingTx.find(t => !usedPending.has(t.id) && t.status === 'pending' && (t.type === wantType || !t.type) && t.date === row.date && Math.abs(Number(t.amount) - Math.abs(Number(row.amount))) < 0.01);
-      if (match) { usedPending.add(match.id); return { classification: 'reconcile', reconcileId: match.id }; }
-      return { classification: classifyImportRow(row, []) };
-    });
-  }
-  const classifyImportRows = (rows, existingTx = data.tx) => classifyImportBatch(rows, existingTx).map(x => x.classification);
+  const IR = window.AureonImportRules;
+  const classifyImportRow = (row, existingTx = data.tx) => IR.classifyImportRow(row, existingTx);
+  const classifyImportBatch = (rows, existingTx = data.tx) => IR.classifyImportBatch(rows, existingTx);
+  const classifyImportRows = (rows, existingTx = data.tx) => IR.classifyImportRows(rows, existingTx);
 
   function renderDueAlerts() {
     const el = $('dueAlerts'); if (!el) return;
@@ -3616,10 +3330,10 @@
     const proj = monthProjection(selectedMonth);
     if (proj) {
       // Mês futuro: visão projetada (só leitura). Mês atual/passado: realizado.
-      const endBal = proj.endBalance !== null ? proj.endBalance : bal;
-      $('balanceLabel').textContent = 'Saldo projetado ao fim do mês';
-      $('balance').textContent = money(endBal);
-      $('balance').className = 'amount ' + (endBal >= 0 ? 'green' : 'red');
+      const endBal = proj.endBalance;
+      $('balanceLabel').textContent = endBal !== null ? 'Saldo projetado ao fim do mês' : 'Saldo ao fim do mês';
+      $('balance').textContent = endBal !== null ? money(endBal) : '—';
+      $('balance').className = 'amount' + (endBal !== null ? ' ' + (endBal >= 0 ? 'green' : 'red') : '');
       $('balanceSub').textContent = proj.endBalance !== null
         ? '◐ PROJETADO · projeção de fluxo de caixa' : '◐ PROJETADO · além do horizonte de 12 meses';
       $('incomeLabel').textContent = 'Receitas recorrentes projetadas';
@@ -4096,7 +3810,7 @@
   function openPay(cardId, billMonth = selectedMonth) {
     const c = data.cards.find(x => x.id === cardId);
     if (!c) return;
-    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(cardId, billMonth)));
+    const open = cardInvoiceState(c, billMonth).open;
     payingCardId = cardId;
     payingCardMonth = billMonth;
     $('invForm').reset();
@@ -4112,7 +3826,7 @@
     const amount = parseMoney($('invAmount').value);
     if (!c || !Number.isFinite(amount) || amount <= 0) { toast('Informe um valor válido maior que zero.', 'warn'); return; }
     const billMonth = payingCardMonth || selectedMonth;
-    const open = Math.max(0, r2(cardBill(c, billMonth) - cardCommittedTotal(c.id, billMonth)));
+    const open = cardInvoiceState(c, billMonth).open;
     if (!validateInvoicePayment(amount, open)) {
       toast(open > 0
         ? `Valor maior que a fatura em aberto (${money(open)}). Pagamento não registrado; ajuste o valor.`
@@ -4231,16 +3945,14 @@
       const from = x.startMonth < earliest ? earliest : x.startMonth;
       const until = x.endMonth && x.endMonth < horizon ? x.endMonth : horizon;
       for (let k = from; k <= until; k = addMonths(k, 1)) {
-        if (x.generated.includes(k) || data.tx.some(t => t.recurringKey === x.id + '|' + k)) {
+        if (R.hasOccurrence(x, k, data.tx)) {
           if (!x.generated.includes(k)) { x.generated.push(k); changed = true; }
           continue;
         }
-        const [y, mo] = k.split('-').map(Number);
-        const day = Math.min(Number(x.day) || 1, new Date(y, mo, 0).getDate());
         data.tx.push({
           id: uid(), createdAt: new Date().toISOString(), type: x.type, amount: x.amount,
-          description: x.description, category: x.category, date: `${k}-${String(day).padStart(2, '0')}`,
-          account: x.account, status: 'pending', recurringKey: x.id + '|' + k
+          description: x.description, category: x.category, date: R.recurringDate(k, x.day),
+          account: x.account, status: 'pending', recurringKey: R.recurringKey(x.id, k)
         });
         x.generated.push(k);
         changed = true;
@@ -4411,7 +4123,7 @@
     if (!tx || tx.status !== 'pending' || !tx.toCard || !tx.cardMonth) return true;
     const card = data.cards.find(c => c.id === tx.toCard);
     if (!card) return true;
-    const open = Math.max(0, r2(cardBill(card, tx.cardMonth) - cardCommittedTotal(tx.toCard, tx.cardMonth)));
+    const open = cardInvoiceState(card, tx.cardMonth).open;
     return validateInvoicePayment(Number(tx.amount) || 0, open);
   }
 
@@ -5230,7 +4942,7 @@
   // Hooks para testes automatizados das regras financeiras
   if (window.__AUREON_TEST__) window.__Aureon = { purchaseRemaining, cardCommittedTotal, parseMoney, billingMonth, dueDate, instAmount, purchaseInstallmentForMonth,
     normalizeData, validateBackup, chooseStored, accountBalance, reportTx, cardCharges, cardBill,
-    cardPaidTotal, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
+    cardPaidTotal, cardInvoiceState, generateRecurring, validateInvoicePayment, purchaseHasPaidInvoice,
     accountDeleteMessage, getData: () => data,
     setData: d => { normalizeData(d); baseRevision = Number(data.meta && data.meta.revision) || 0; },
     save, load, clearAllStorage, getLoadFailed: () => loadFailed,

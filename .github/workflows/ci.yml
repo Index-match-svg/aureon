@@ -1,0 +1,48 @@
+name: Aureon tests
+
+on:
+  push:
+    branches:
+      - v14-phase-2-core-utils
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aureon-tests-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit and HTML integration tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run unit test suites
+        shell: bash
+        run: |
+          mapfile -t unit_tests < <(
+            find tests -maxdepth 1 -type f -name '*.test.js' \
+              ! -name 'html-modules-integration.test.js' | sort
+          )
+          if [ "${#unit_tests[@]}" -eq 0 ]; then
+            echo "No unit test files found."
+            exit 1
+          fi
+          node --test "${unit_tests[@]}"
+
+      - name: Check HTML, modules, and service-worker integration
+        run: node tests/html-modules-integration.test.js

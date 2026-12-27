@@ -1,15 +1,46 @@
-// Aureon v13.6.1 — HTML principal servido pelo cache da própria versão para evitar misturar versões.
+// Aureon v14.0.0 — HTML principal servido pelo cache da própria versão; módulos versionados no precache.
 // recuperacao.html mantém tratamento independente.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v13.6.1';
-const ASSETS = ['./index.html', './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
+const CACHE = 'aureon-v14.0.0-phase2-month-projection-fix1';
+const REQUIRED = [
+  './index.html',
+  './js/core/utils.js',
+  './js/finance/card-dates.js',
+  './js/finance/recurring-rules.js',
+  './js/finance/recurring-projection.js',
+  './js/finance/budget-rules.js',
+  './js/finance/budget-spending.js',
+  './js/finance/budget-month-view.js',
+  './js/finance/month-projection.js',
+  './js/finance/category-rules.js',
+  './js/finance/sum-paid.js',
+  './js/finance/purchase-rules.js',
+  './js/finance/card-payments.js',
+  './js/finance/card-balance.js',
+  './js/finance/card-bills.js',
+  './js/finance/cashflow-rules.js',
+  './js/finance/invoice-state.js',
+  './js/finance/account-balance.js',
+  './js/finance/goal-rules.js',
+  './js/finance/movement-filters.js',
+  './js/finance/import-rules.js',
+  './js/finance/net-worth-rules.js'
+];
+const ASSETS = [
+  ...REQUIRED,
+  './recuperacao.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'
+];
 
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE)
       .then(async cache => {
-        await cache.add('./index.html');
-        await Promise.allSettled(ASSETS.filter(a => a !== './index.html').map(a => cache.add(a)));
+        // A instalação só é concluída se a página e todos os módulos de runtime
+        // estiverem disponíveis. Isso evita ativar um SW que deixe o app
+        // permanentemente em "Iniciando..." quando aberto sem rede.
+        await cache.addAll(REQUIRED);
+        // Recursos auxiliares podem falhar sem comprometer a inicialização offline.
+        await Promise.allSettled(ASSETS.filter(a => !REQUIRED.includes(a)).map(a => cache.add(a)));
       })
       .then(() => self.skipWaiting())
   );
@@ -51,16 +82,19 @@ self.addEventListener('fetch', event => {
   const isHtmlNav = request.mode === 'navigate' || requestUrl.pathname.endsWith('/index.html') || isRecovery;
   const htmlKey = isRecovery ? './recuperacao.html' : './index.html';
 
+  // O HTML principal é imutável dentro do cache desta versão.
+  // Nunca atualizar o index.html desta versão a partir da rede: isso poderia
+  // misturar HTML novo com módulos antigos após uma atualização incompleta.
   if (isHtmlNav && !isRecovery) {
-    event.respondWith((async () => {
-      const cache = await caches.open(CACHE);
-      const cached = await cache.match('./index.html');
-      return cached || fetch(request);
-    })());
+    event.respondWith(
+      caches.open(CACHE)
+        .then(cache => cache.match('./index.html'))
+        .then(cached => cached || fetch(request))
+    );
     return;
   }
 
-  if (isRecovery) {
+  if (isHtmlNav) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE);
       try {
