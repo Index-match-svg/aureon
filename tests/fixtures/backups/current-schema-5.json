@@ -1,0 +1,101 @@
+{
+  "version": 5,
+  "exportedAt": "2026-12-27T12:00:00.000Z",
+  "data": {
+    "schema": 5,
+    "tx": [
+      {
+        "id": "current-tx-001",
+        "type": "income",
+        "amount": 2500,
+        "date": "2026-12-05",
+        "description": "Salário",
+        "category": "Renda",
+        "account": "Conta corrente",
+        "status": "paid"
+      }
+    ],
+    "goals": [
+      {
+        "id": "current-goal-001",
+        "name": "Reserva",
+        "target": 5000,
+        "saved": 1200,
+        "deadline": "2027-12-31",
+        "reserveAccount": "Poupança",
+        "history": [
+          {
+            "id": "current-history-001",
+            "date": "2026-12-10",
+            "amount": 200,
+            "note": "Aporte"
+          }
+        ]
+      }
+    ],
+    "cards": [
+      {
+        "id": "current-card-001",
+        "name": "Cartão principal",
+        "limit": 3000,
+        "close": 20,
+        "due": 10
+      }
+    ],
+    "purchases": [
+      {
+        "id": "current-purchase-001",
+        "cardId": "current-card-001",
+        "description": "Compra parcelada",
+        "amount": 600,
+        "date": "2026-12-12",
+        "installments": 3,
+        "month": "2026-12"
+      }
+    ],
+    "recurring": [
+      {
+        "id": "current-recurring-001",
+        "type": "expense",
+        "amount": 89.9,
+        "description": "Internet",
+        "category": "Moradia",
+        "account": "Conta corrente",
+        "startMonth": "2026-12",
+        "day": 15
+      }
+    ],
+    "templates": [
+      {
+        "id": "current-template-001",
+        "type": "expense",
+        "amount": 35,
+        "description": "Lanche",
+        "status": "paid"
+      }
+    ],
+    "budgets": {
+      "Alimentação": 800
+    },
+    "budgetRollover": {
+      "Alimentação": {
+        "since": "2026-12"
+      }
+    },
+    "accounts": [
+      {
+        "name": "Conta corrente",
+        "opening": 1000
+      },
+      {
+        "name": "Poupança",
+        "opening": 250
+      }
+    ],
+    "meta": {
+      "revision": 12,
+      "updatedAt": "2026-12-27T11:00:00.000Z",
+      "importBatches": []
+    }
+  }
+}

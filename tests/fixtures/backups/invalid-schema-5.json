@@ -1,0 +1,25 @@
+{
+  "version": 5,
+  "exportedAt": "2026-12-27T12:00:00.000Z",
+  "data": {
+    "schema": 5,
+    "tx": [
+      {
+        "id": "invalid-tx-001",
+        "type": "expense",
+        "amount": 0,
+        "date": "2026-02-30",
+        "description": "Registro inválido"
+      }
+    ],
+    "goals": [],
+    "cards": [],
+    "purchases": [],
+    "recurring": [],
+    "templates": [],
+    "budgets": {},
+    "budgetRollover": {},
+    "accounts": [],
+    "meta": {}
+  }
+}
