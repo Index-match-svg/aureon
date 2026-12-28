@@ -1,7 +1,7 @@
 // Aureon v14.0.0 — HTML principal servido pelo cache da própria versão; módulos versionados no precache.
 // recuperacao.html mantém tratamento independente.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0';
+const CACHE = 'aureon-v14.0.0-precache-reload';
 const REQUIRED = [
   './index.html',
   './js/core/utils.js',
@@ -38,7 +38,11 @@ self.addEventListener('install', event => {
         // A instalação só é concluída se a página e todos os módulos de runtime
         // estiverem disponíveis. Isso evita ativar um SW que deixe o app
         // permanentemente em "Iniciando..." quando aberto sem rede.
-        await cache.addAll(REQUIRED);
+        // "reload" evita preencher o precache com respostas antigas do HTTP cache.
+        const requiredRequests = REQUIRED.map(path =>
+          new Request(new URL(path, self.registration.scope), { cache: 'reload' })
+        );
+        await cache.addAll(requiredRequests);
         // Recursos auxiliares podem falhar sem comprometer a inicialização offline.
         await Promise.allSettled(ASSETS.filter(a => !REQUIRED.includes(a)).map(a => cache.add(a)));
       })
