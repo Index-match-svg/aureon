@@ -2227,8 +2227,12 @@
   function go(id) {
     activePage = id;
     document.querySelectorAll('.page').forEach(p => p.classList.toggle('active', p.id === id));
+    const skip = document.querySelector('.skip-link');
+    if (skip) skip.setAttribute('href', '#' + id);
     renderNav();
     render();
+    const section = $(id);
+    if (section && document.activeElement && document.activeElement.closest('[data-page]')) section.focus({ preventScroll: true });
   }
 
   function modal(id, on = true) {
