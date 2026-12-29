@@ -77,7 +77,8 @@
 
   function csvSafe(val) {
     let s = String(val ?? '');
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    const numeric = /^-?\d+([.,]\d+)?$/.test(s.trim());
+    if (!numeric && /^[\s\uFEFF]*[=+\-@\t\r\n\uFF1D\uFF0B\uFF0D\uFF20]/.test(s)) s = "'" + s;
     return '"' + s.replace(/"/g, '""') + '"';
   }
 
