@@ -2834,7 +2834,9 @@
     const note = $('budgetProjectionNote');
     if (note) {
       note.hidden = !view.isFuture;
-      if (view.isFuture) note.innerHTML = `◐ <b>PROJETADO</b> — ${esc(formatMonthLabel(selectedMonth))} ainda não foi gerado: os valores incluem as recorrências ativas do mês (respeitando início/fim e pausa), sem criar lançamentos nos seus dados.`;
+      if (view.isFuture) note.innerHTML = view.hasReal
+        ? `◐ <b>PROJETADO</b> — ${esc(formatMonthLabel(selectedMonth))} já tem lançamentos gerados; os valores somam o real com as recorrências ainda não geradas, sem criar lançamentos nos seus dados.`
+        : `◐ <b>PROJETADO</b> — ${esc(formatMonthLabel(selectedMonth))} ainda não foi gerado: os valores incluem as recorrências ativas do mês (respeitando início/fim e pausa), sem criar lançamentos nos seus dados.`;
     }
     $('budgetList').innerHTML = view.rows.length ? view.rows.map(r => {
       const pctBar = r.limit > 0 ? Math.min(100, r.pct) : 0;

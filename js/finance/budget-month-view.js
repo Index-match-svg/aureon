@@ -45,6 +45,7 @@
     const receivableVirtual = virtualTotal('income');
     return {
       month: mk, isFuture, virtual,
+      hasReal: month.length > 0, hasVirtual: virtual.length > 0,
       payableReal, payableVirtual, receivableReal, receivableVirtual,
       payable: round(payableReal + payableVirtual),
       receivable: round(receivableReal + receivableVirtual),
