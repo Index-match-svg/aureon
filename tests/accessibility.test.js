@@ -16,3 +16,8 @@ test('botão de tema nomeia a ação, sem aria-pressed', () => {
   assert.match(html, /Tema: mudar para escuro/);
   assert.doesNotMatch(html, /id="themeBtn"[^>]*aria-pressed/);
 });
+test('piso de legibilidade: nenhum texto abaixo de 11px (exceto marcador decorativo)', () => {
+  const sizes = [...html.matchAll(/font-size:\s*([0-9.]+)px/g)].map(m => Number(m[1]));
+  const small = sizes.filter(s => s < 11);
+  assert.deepEqual(small, [10]); // apenas o "■" decorativo dos títulos
+});
