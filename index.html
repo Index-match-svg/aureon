@@ -1385,6 +1385,16 @@
     }, actionLabel ? 9000 : 3200);
   }
 
+  function invalidField(id, message) {
+    const el = $(id);
+    if (el) {
+      el.setAttribute('aria-invalid', 'true');
+      el.addEventListener('input', () => el.removeAttribute('aria-invalid'), { once: true });
+      el.focus();
+    }
+    toast(message, 'warn');
+  }
+
   /* ===== Estado da Aplicação ===== */
   // Identificadores internos mantêm o nome antigo de propósito: preservam os dados já salvos.
   const STORAGE_KEY = 'FinanSmartPersonal_v2';
@@ -3562,7 +3572,7 @@
     e.preventDefault();
     const amount = parseMoney($('txAmount').value);
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast('Informe um valor válido maior que zero.', 'warn');
+      invalidField('txAmount', 'Informe um valor válido maior que zero.');
       return;
     }
     const payload = {
@@ -3575,7 +3585,7 @@
       status: $('txStatus').value
     };
     if (!payload.description) {
-      toast('Informe uma descrição.', 'warn');
+      invalidField('txDesc', 'Informe uma descrição.');
       return;
     }
     if (editingId) {
@@ -3638,14 +3648,14 @@
     const target = parseMoney($('goalTarget').value);
     const saved = parseMoney($('goalSaved').value || '0');
     if (!Number.isFinite(target) || target <= 0) {
-      toast('Informe um valor desejado válido.', 'warn');
+      invalidField('goalTarget', 'Informe um valor desejado válido.');
       return;
     }
     if (!Number.isFinite(saved) || saved < 0) {
-      toast('O valor já guardado deve ser zero ou maior.', 'warn');
+      invalidField('goalSaved', 'O valor já guardado deve ser zero ou maior.');
       return;
     }
-    if (!$('goalName').value.trim()) { toast('Informe o nome da meta.', 'warn'); return; }
+    if (!$('goalName').value.trim()) { invalidField('goalName', 'Informe o nome da meta.'); return; }
     if (editingGoalId) {
       await journalBefore('Editar meta');
       const eg = data.goals.find(x => x.id === editingGoalId);
@@ -3761,10 +3771,10 @@
     e.preventDefault();
     const limit = parseMoney($('cardLimit').value);
     if (!Number.isFinite(limit) || limit <= 0) {
-      toast('Informe um limite válido maior que zero.', 'warn');
+      invalidField('cardLimit', 'Informe um limite válido maior que zero.');
       return;
     }
-    if (!$('cardName').value.trim()) { toast('Informe o nome do cartão.', 'warn'); return; }
+    if (!$('cardName').value.trim()) { invalidField('cardName', 'Informe o nome do cartão.'); return; }
     const fields = { name: $('cardName').value.trim(), limit, close: Number($('cardClose').value), due: Number($('cardDue').value) };
     const ec = editingCardId && data.cards.find(x => x.id === editingCardId);
     if (ec) await journalBefore('Editar cartão');
@@ -3807,10 +3817,10 @@
     const amount = parseMoney($('purchaseAmount').value);
     const installments = Math.max(1, Math.min(48, Number($('purchaseInstallments').value) || 1));
     if (!Number.isFinite(amount) || amount <= 0) {
-      toast('Informe um valor válido para a compra.', 'warn');
+      invalidField('purchaseAmount', 'Informe um valor válido para a compra.');
       return;
     }
-    if (!$('purchaseDesc').value.trim()) { toast('Informe uma descrição.', 'warn'); return; }
+    if (!$('purchaseDesc').value.trim()) { invalidField('purchaseDesc', 'Informe uma descrição.'); return; }
     const date = $('purchaseDate').value || today();
     const cardId = $('purchaseCard').value;
     const fields = {
