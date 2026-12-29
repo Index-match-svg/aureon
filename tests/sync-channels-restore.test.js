@@ -211,6 +211,7 @@ function tab(disk, bus, { fallback = false } = {}) {
     confirmAction: (title, message, onConfirm) => confirms.push({ title, message, onConfirm }),
     render: () => {},
     renderDataTrust: () => {},
+    esc: v => String(v == null ? '' : v),
     defaultAccounts: () => []
   };
 
@@ -421,7 +422,7 @@ test('restoreFile exige confirmação com aviso de conflito e grava diário ante
   assert.deepStrictEqual(app.ids(), ['remoto-tx']);
   assert.equal(app.journal().length, 1);
   assert.match(app.journal()[0].label, /Restaurar backup/i);
-  assert.deepStrictEqual(app.journal()[0].before.tx.map(x => x.id), ['local-tx']);
+  assert.deepStrictEqual(Array.from(app.journal()[0].before.tx, x => x.id), ['local-tx']);
 });
 
 test('restoreFile avisa sobre arquivo mais antigo sem sobrescrever antes da confirmação', async () => {
