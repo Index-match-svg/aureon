@@ -1,7 +1,7 @@
 // Aureon v14.0.0 — HTML principal servido pelo cache da própria versão; módulos versionados no precache.
 // recuperacao.html mantém tratamento independente.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0-etapa2-grafico';
+const CACHE = 'aureon-v14.0.0-etapa3-confirmado';
 const REQUIRED = [
   './index.html',
   './js/core/utils.js',
@@ -14,6 +14,7 @@ const REQUIRED = [
   './js/finance/month-projection.js',
   './js/finance/category-rules.js',
   './js/finance/sum-paid.js',
+  './js/finance/entry-state.js',
   './js/finance/purchase-rules.js',
   './js/finance/card-payments.js',
   './js/finance/card-balance.js',

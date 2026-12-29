@@ -1308,6 +1308,7 @@
 <script src="js/finance/budget-month-view.js"></script>
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
+<script src="js/finance/entry-state.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
 <script src="js/finance/card-payments.js"></script>
 <script src="js/finance/card-balance.js"></script>
@@ -1332,6 +1333,7 @@
   const BV = window.AureonBudgetMonthView;
   const C = window.AureonCategoryRules;
   const SP = window.AureonSumPaid;
+  const ES = window.AureonEntryState;
   if (!C) throw new Error('AureonCategoryRules não foi carregado.');
   if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
@@ -2777,7 +2779,7 @@
 
   function renderReports() {
     const months = reportMonths(), list = reportTx();
-    const inc = sumPaid(list, 'income'), out = sumPaid(list, 'expense');
+    const inc = ES.sumConfirmed(list, 'income', today()), out = ES.sumConfirmed(list, 'expense', today());
     const rate = inc > 0 ? ((inc - out) / inc) * 100 : 0;
     $('repIncome').textContent = money(inc);
     $('repExpense').textContent = money(out);
@@ -2792,7 +2794,7 @@
     $('reportIncCats').innerHTML = catsHTML(list, 'income');
     const rows = months.map(k => {
       const l = list.filter(x => formatMonthKey(x.date) === k);
-      return { k, i: sumPaid(l, 'income'), o: sumPaid(l, 'expense') };
+      return { k, i: ES.sumConfirmed(l, 'income', today()), o: ES.sumConfirmed(l, 'expense', today()) };
     });
     const max = Math.max(1, ...rows.flatMap(x => [x.i, x.o]));
     $('repCompare').innerHTML = rows.map(x => `
@@ -3399,8 +3401,8 @@
     renderAccounts();
     const mLabel = formatMonthLabel(selectedMonth);
     const m = monthTx(selectedMonth);
-    const inc = sumPaid(m, 'income');
-    const out = sumPaid(m, 'expense');
+    const inc = ES.sumConfirmed(m, 'income', today());
+    const out = ES.sumConfirmed(m, 'expense', today());
     // Saldo/acumulado: lançamentos futuros marcados como pagos ainda não aconteceram.
     const accTx = allTxView().filter(x => x.date <= today());
     const allI = sumPaid(accTx, 'income');
@@ -4635,7 +4637,7 @@
         String(Number(x.amount || 0).toFixed(2)).replace('.', ','),
         x.date,
         x.account,
-        x.status === 'pending' ? 'Pendente' : 'Pago/Recebido'
+        ES.classify(x, today()) === 'confirmado' ? 'Confirmado' : ES.classify(x, today()) === 'vencido' ? 'Vencido' : 'Previsto'
       ])
     ];
     const csv = '\ufeff' + rows.map(r => r.map(csvSafe).join(';')).join('\r\n');
