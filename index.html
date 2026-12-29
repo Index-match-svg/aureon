@@ -783,7 +783,7 @@
           </select>
         </label>
       </div>
-      <div class="small muted" style="margin-top:8px">Totais e categorias contam só lançamentos pagos/recebidos. <span id="reportMonthBadge"></span></div>
+      <div class="small muted" style="margin-top:8px">Totais contam só o confirmado (pago/recebido até hoje), pelo mês da competência: a parcela entra no mês da compra/fatura, e o impacto no caixa aparece no vencimento da fatura, na projeção. <span id="reportMonthBadge"></span></div>
     </div>
     <div class="grid" style="margin-top:12px">
       <div class="card"><div class="label">Receitas do período</div><div class="amount green" id="repIncome">R$ 0,00</div></div>
@@ -2780,13 +2780,13 @@
   function renderReports() {
     const months = reportMonths(), list = reportTx();
     const inc = ES.sumConfirmed(list, 'income', today()), out = ES.sumConfirmed(list, 'expense', today());
-    const rate = inc > 0 ? ((inc - out) / inc) * 100 : 0;
+    const rate = inc > 0 ? ((inc - out) / inc) * 100 : null;
     $('repIncome').textContent = money(inc);
     $('repExpense').textContent = money(out);
     $('repResult').textContent = money(inc - out);
     $('repResult').className = 'amount ' + (inc - out >= 0 ? 'green' : 'red');
-    $('repRate').textContent = rate.toFixed(1).replace('.', ',') + '%';
-    $('repRate').className = 'amount ' + (rate >= 0 ? 'green' : 'red');
+    $('repRate').textContent = rate === null ? '—' : rate.toFixed(1).replace('.', ',') + '%';
+    $('repRate').className = 'amount' + (rate === null ? '' : rate >= 0 ? ' green' : ' red');
     $('reportMonthBadge').textContent = months.length > 1
       ? `Período: ${formatMonthLabel(months[0])} a ${formatMonthLabel(months[months.length - 1])}.`
       : `Período: ${formatMonthLabel(months[0])}.`;
@@ -3119,7 +3119,7 @@
     const budget = budgetMonthView(mk);
     return {
       month: mk, income, expense, result: r2(income - expense),
-      savingRate: income > 0 ? ((income - expense) / income) * 100 : 0,
+      savingRate: income > 0 ? ((income - expense) / income) * 100 : null,
       accountsTotal: r2((data.accounts || []).reduce((t, a) => t + accountBalance(a), 0)),
       netWorth: netWorthAtMonth(mk),
       topExpenseCats: byCategory(m, 'expense').slice(0, 5),
@@ -3372,7 +3372,7 @@
       <div>Gerado em ${esc(today().split('-').reverse().join('/'))} · dados locais do aparelho</div>
       <h2>Resultado do mês</h2>
       <table>${row('▲ Receitas recebidas', money(sum.income))}${row('▼ Despesas pagas (inclui parcelas de cartão)', money(sum.expense))}
-      ${row('Resultado', money(sum.result))}${row('Taxa de economia', sum.savingRate.toFixed(1).replace('.', ',') + '%')}
+      ${row('Resultado', money(sum.result))}${row('Taxa de economia', sum.savingRate === null ? '— (sem receita no mês)' : sum.savingRate.toFixed(1).replace('.', ',') + '%')}
       ${row('Saldo das contas hoje', money(sum.accountsTotal))}
       ${row('Patrimônio líquido (contas + metas sem reserva − dívida de cartão)', money(sum.netWorth.netWorth))}</table>
       <h2>Comparação com ${esc(formatMonthLabel(sum.prevYear.month))}</h2>
@@ -3489,9 +3489,9 @@
     $('allExpense').textContent = money(allO);
     $('allBalance').textContent = money(bal);
     $('allBalance').className = 'amount ' + (bal >= 0 ? 'green' : 'red');
-    const rate = inc > 0 ? ((inc - out) / inc) * 100 : 0;
-    $('savingRate').textContent = rate.toFixed(1).replace('.', ',') + '%';
-    $('savingRate').className = 'amount ' + (rate >= 0 ? 'green' : 'red');
+    const rate = inc > 0 ? ((inc - out) / inc) * 100 : null;
+    $('savingRate').textContent = rate === null ? '—' : rate.toFixed(1).replace('.', ',') + '%';
+    $('savingRate').className = 'amount' + (rate === null ? '' : rate >= 0 ? ' green' : ' red');
     renderReports();
 
     renderImportBatches();
