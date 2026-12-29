@@ -1369,8 +1369,16 @@
       btn.onclick = () => { el.remove(); actionFn(); };
       el.appendChild(btn);
     }
+    if (type === 'error') {
+      el.setAttribute('role', 'alert');
+      const close = document.createElement('button');
+      close.type = 'button'; close.className = 'btn small'; close.style.marginLeft = '10px';
+      close.textContent = 'Fechar'; close.setAttribute('aria-label', 'Fechar aviso de erro');
+      close.onclick = () => el.remove();
+      el.appendChild(close);
+    }
     $('toastWrap').appendChild(el);
-    setTimeout(() => {
+    if (type !== 'error') setTimeout(() => {
       el.style.opacity = '0';
       el.style.transition = 'opacity .25s';
       setTimeout(() => el.remove(), 260);
