@@ -41,10 +41,8 @@
         var req;
         try { req = indexedDB.open(DB_NAME, 1); } catch (e) { return resolve({ available: false, records: null, error: String(e && e.message || e) }); }
         req.onupgradeneeded = function () {
-          // Banco ainda não existia neste aparelho: não criar nada além do mínimo
-          // que o próprio app criaria, e avisar que estava vazio.
-          var d = req.result;
-          if (!d.objectStoreNames.contains(STORE)) d.createObjectStore(STORE, { keyPath: 'id' });
+          // Banco ainda não existia: abortar para não criar nada neste aparelho.
+          try { req.transaction.abort(); } catch (e) {}
         };
         req.onerror = function () { resolve({ available: false, records: null, error: String(req.error && req.error.message || 'Falha ao abrir o IndexedDB.') }); };
         req.onsuccess = function () {

@@ -1,7 +1,7 @@
 // Aureon v14.0.0 — HTML principal servido pelo cache da própria versão; módulos versionados no precache.
 // recuperacao.html mantém tratamento independente.
 const CACHE_PREFIX = 'aureon-';
-const CACHE = 'aureon-v14.0.0-fallback-snapshot';
+const CACHE = 'aureon-v14.0.0-etapa1-fechamento';
 const REQUIRED = [
   './index.html',
   './js/core/utils.js',
