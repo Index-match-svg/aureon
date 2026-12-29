@@ -1472,6 +1472,7 @@
   let snapshotList = [];
   let integrityReport = { ok: null, divergent: [], checkedAt: '' };
   let storageMigrated = false;
+  let fallbackDivergence = null; // cópia do fallback divergente detectada na abertura
   const cloneData = o => JSON.parse(JSON.stringify(o));
 
   // Escolha da fonte primária. Cache carimbado nunca vence o IndexedDB;
@@ -1837,6 +1838,22 @@
     }
     const pick = choosePrimary(fromDB, fromLocal, !!(db && !useLocalStorage));
     const chosen = pick.chosen;
+    // Divergência fallback × IndexedDB: cópia gravada no fallback (storagePrimary
+    // localstorage) que não venceu na abertura pode conter lançamentos que a
+    // próxima gravação apagaria do localStorage sem aviso. Guarda para snapshot.
+    fallbackDivergence = null;
+    if (chosen && fromDB && fromLocal && chosen === fromDB
+        && fromLocal.meta && fromLocal.meta.storagePrimary === 'localstorage'
+        && recordCount(fromLocal) > 0
+        && stableStringify(fromLocal.tx || []) !== stableStringify(fromDB.tx || [])) {
+      fallbackDivergence = cloneData(fromLocal);
+    }
+    // Abertura no fallback com cache atrasado (carimbado como cache do IndexedDB):
+    // avisa que os dados podem estar antigos antes de gravar por cima.
+    if (chosen && !(db && !useLocalStorage) && fromLocal && fromLocal.meta
+        && fromLocal.meta.storagePrimary === 'indexeddb') {
+      fallbackDivergence = fallbackDivergence || { staleCache: true };
+    }
     storageMigrated = pick.migrated;
     if (chosen) {
       loadedAppVersion = String((chosen.meta && chosen.meta.appVersion) || '');
@@ -1878,6 +1895,19 @@
     if (db && !useLocalStorage) {
       try {
         await refreshTrustLists();
+        if (!loadFailed && fallbackDivergence && fallbackDivergence.staleCache) {
+          toast('⚠ IndexedDB indisponível: você está vendo a cópia alternativa, que pode estar atrasada. Lançamentos feitos agora serão preservados em snapshot quando o IndexedDB voltar.', 'warn');
+        } else if (!loadFailed && fallbackDivergence) {
+          try {
+            const snap = { id: 'snapshot:fallback-' + uid(), kind: 'fallback', day: today(), at: new Date().toISOString(), revision: Number(fallbackDivergence.meta && fallbackDivergence.meta.revision) || 0, data: fallbackDivergence };
+            snapshotList = [snap, ...snapshotList].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+            const prunedFb = snapshotList.slice(SNAPSHOTS_MAX);
+            snapshotList = snapshotList.slice(0, SNAPSHOTS_MAX);
+            await persistSnapshots(prunedFb);
+            toast('⚠ Cópia divergente do armazenamento alternativo foi guardada em snapshot (aba Backup). Nada foi mesclado automaticamente; confira antes de editar.', 'warn');
+          } catch { toast('⚠ Cópia divergente detectada, mas não foi possível guardar o snapshot. Exporte um backup antes de editar.', 'error'); }
+          fallbackDivergence = null;
+        }
         await new Promise((resolve, reject) => {
           const t = db.transaction('app', 'readwrite');
           const store = t.objectStore('app');
