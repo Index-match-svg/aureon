@@ -791,6 +791,11 @@
       <div class="card"><div class="label">Resultado do período</div><div class="amount" id="repResult">R$ 0,00</div></div>
       <div class="card"><div class="label">Taxa de economia</div><div class="amount" id="repRate">0,0%</div></div>
     </div>
+    <div class="card" style="margin-top:12px">
+      <strong>Comparativo com o período anterior</strong>
+      <div class="small muted">Mesma duração, só o confirmado. Variação não é juízo: despesa maior pode ser planejada.</div>
+      <div id="repPeriodCompare" class="list"></div>
+    </div>
     <div class="card" id="cashflowCard" style="margin-top:12px">
       <div class="row" style="align-items:center;gap:12px;flex-wrap:wrap">
         <div>
@@ -1309,6 +1314,7 @@
 <script src="js/finance/category-rules.js"></script>
 <script src="js/finance/sum-paid.js"></script>
 <script src="js/finance/entry-state.js"></script>
+<script src="js/finance/period-compare.js"></script>
 <script src="js/finance/purchase-rules.js"></script>
 <script src="js/finance/card-payments.js"></script>
 <script src="js/finance/card-balance.js"></script>
@@ -1334,6 +1340,7 @@
   const C = window.AureonCategoryRules;
   const SP = window.AureonSumPaid;
   const ES = window.AureonEntryState;
+  const PC = window.AureonPeriodCompare;
   if (!C) throw new Error('AureonCategoryRules não foi carregado.');
   if (!SP) throw new Error('AureonSumPaid não foi carregado.');
   if (!B) throw new Error('AureonBudgetRules não foi carregado.');
@@ -2790,6 +2797,19 @@
     $('reportMonthBadge').textContent = months.length > 1
       ? `Período: ${formatMonthLabel(months[0])} a ${formatMonthLabel(months[months.length - 1])}.`
       : `Período: ${formatMonthLabel(months[0])}.`;
+    const prevMonths = months.map(k => addMonths(k, -months.length));
+    const prevSet = new Set(prevMonths), accF = $('repAccount').value;
+    const prevList = allTxView().filter(x => prevSet.has(formatMonthKey(x.date)) && (accF === 'all' ? true : accF === '__cards__' ? !!x.cardCharge : accF.startsWith('card:') ? x.cardCharge && x.cardId === accF.slice(5) : !x.cardCharge && x.account === accF));
+    const pInc = ES.sumConfirmed(prevList, 'income', today()), pOut = ES.sumConfirmed(prevList, 'expense', today());
+    const cmpRow = (label, c, goodWhenUp) => {
+      const pctTxt = c.pct === null ? '—' : (c.pct > 0 ? '+' : '') + c.pct.toFixed(1).replace('.', ',') + '%';
+      const cls = c.diff === 0 ? '' : (c.diff > 0) === goodWhenUp ? 'green' : 'red';
+      return `<div class="row small" style="margin-top:8px"><span>${label}: <b>${money(c.current)}</b> <span class="muted">(anterior ${money(c.previous)})</span></span><span class="${cls}">${c.diff > 0 ? '+' : ''}${money(c.diff)} · ${pctTxt}</span></div>`;
+    };
+    $('repPeriodCompare').innerHTML =
+      cmpRow('Receitas', PC.compare(inc, pInc), true) +
+      cmpRow('Despesas', PC.compare(out, pOut), false) +
+      cmpRow('Resultado', PC.compare(inc - out, pInc - pOut), true);
     $('reportCats').innerHTML = catsHTML(list);
     $('reportIncCats').innerHTML = catsHTML(list, 'income');
     const rows = months.map(k => {
