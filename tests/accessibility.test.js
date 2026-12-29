@@ -21,3 +21,8 @@ test('piso de legibilidade: nenhum texto abaixo de 11px (exceto marcador decorat
   const small = sizes.filter(s => s < 11);
   assert.deepEqual(small, [10]); // apenas o "■" decorativo dos títulos
 });
+test('taxa de economia sem receita mostra —, não 0%', () => {
+  assert.match(html, /rate === null \? '—'/);
+  assert.match(html, /savingRate === null \? '— \(sem receita no mês\)'/);
+  assert.match(html, /mês da competência/);
+});
