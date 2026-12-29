@@ -460,7 +460,7 @@
     </div>
     <span class="actions">
       <button class="btn small" type="button" id="installBtn">Instalar app</button>
-      <button class="btn small" type="button" id="themeBtn" aria-label="Alternar tema">☀ Tema</button>
+      <button class="btn small" type="button" id="themeBtn" aria-label="Tema: mudar para claro">☀ Tema</button>
       <span class="tag" id="storageStatus">● Iniciando...</span>
     </span>
   </header>
@@ -2878,7 +2878,7 @@
               <button type="button" class="btn small" data-edit-budget="${esc(r.category)}">${r.base > 0 ? 'Editar' : 'Definir'}</button>
             </span>
           </div>
-          ${r.limit > 0 ? `<div class="${cls}"><span style="width:${pctBar}%"></span></div>${alertTxt}` : ''}
+          ${r.limit > 0 ? `<div class="${cls}" role="progressbar" aria-label="Orçamento de ${esc(r.category)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.min(100, Math.round(r.pct))}" aria-valuetext="${Math.round(r.pct)}% do limite"><span style="width:${pctBar}%"></span></div>${alertTxt}` : ''}
         </div>`;
     }).join('') : '<div class="empty">Defina limites mensais para acompanhar seus gastos por categoria.</div>';
     $('recList').innerHTML = (data.recurring || []).length ? data.recurring.map(x => `
@@ -5073,7 +5073,7 @@
     const applyTheme = t => {
       document.documentElement.dataset.theme = t;
       const btn = document.getElementById('themeBtn');
-      if (btn) btn.textContent = t === 'light' ? '☾ Tema' : '☀ Tema';
+      if (btn) { btn.textContent = t === 'light' ? '☾ Tema' : '☀ Tema'; btn.setAttribute('aria-label', t === 'light' ? 'Tema: mudar para escuro' : 'Tema: mudar para claro'); }
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute('content', t === 'light' ? '#F4F1EA' : '#111318');
     };
