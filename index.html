@@ -3423,12 +3423,12 @@
 
     // Metas
     $('goalList').innerHTML = goalsHTML();
-    $('goalPreview').innerHTML = data.goals.slice(0, 3).map(g => {
+    $('goalPreview').innerHTML = [...data.goals].sort((a,b)=>((Number(a.saved)||0)/Math.max(0.01,Number(a.target)||0))-((Number(b.saved)||0)/Math.max(0.01,Number(b.target)||0))).slice(0, 3).map(g => {
       const target = Math.max(0.01, Number(g.target) || 0);
       const pct = Math.min(100, ((Number(g.saved) || 0) / target) * 100);
       return `
         <div class="item goal-ring">
-          <svg width="58" height="58" viewBox="0 0 86 86" role="img" aria-label="${pct.toFixed(0)}% da meta ${esc(g.name)}">
+          <svg width="58" height="58" viewBox="0 0 86 86" aria-hidden="true">
             <circle cx="43" cy="43" r="36" fill="none" stroke="var(--line)" stroke-width="7"/>
             <circle cx="43" cy="43" r="36" fill="none" stroke="var(--accent)" stroke-width="7" stroke-linecap="round"
               stroke-dasharray="${(2*Math.PI*36).toFixed(1)}" stroke-dashoffset="${(2*Math.PI*36*(1-pct/100)).toFixed(1)}" transform="rotate(-90 43 43)"/>
@@ -3441,7 +3441,7 @@
           </div>
         </div>
       `;
-    }).join('') || '<div class="empty">Nenhuma meta cadastrada.</div>';
+    }).join('') + (data.goals.length > 3 ? `<div class="small muted" style="margin-top:8px">+ ${data.goals.length - 3} meta(s) na aba Metas.</div>` : data.goals.length ? '' : '<div class="empty">Nenhuma meta cadastrada. Crie a primeira na aba Metas.</div>');
 
     // Relatórios
     $('allIncome').textContent = money(allI);
