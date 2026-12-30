@@ -31,7 +31,7 @@ const syncCode = html.slice(syncStart, syncEnd + 4);
 
 // Bloco 2: integridade, persistência, save()/load() e diário (mesmo recorte de storage-failures.test.js)
 const storageCode = sliceBetween(
-  '  const { chooseStored, choosePrimary } = window.AureonCopyChoice;',
+  '  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\\n',
   '  // "Apagar tudo"',
   'armazenamento'
 );
@@ -218,6 +218,8 @@ function tab(disk, bus, { fallback = false } = {}) {
 
   vm.createContext(sandbox);
   vm.runInContext(copyChoiceCode, sandbox);
+  sandbox.chooseStored = sandbox.window.AureonCopyChoice.chooseStored;
+  sandbox.choosePrimary = sandbox.window.AureonCopyChoice.choosePrimary;
   vm.runInContext(storageCode, sandbox);
   vm.runInContext(syncCode, sandbox);
   vm.runInContext(fileSyncCode, sandbox);
