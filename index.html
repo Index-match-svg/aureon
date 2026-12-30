@@ -1506,28 +1506,6 @@
   let fallbackDivergence = null; // cópia do fallback divergente detectada na abertura
   const cloneData = o => JSON.parse(JSON.stringify(o));
 
-  // Escolha da fonte primária. Cache carimbado nunca vence o IndexedDB;
-  // cópia legada (espelho pré-v13.1) e cópia primária de fallback (gravada
-  // enquanto o IndexedDB estava fora) ainda podem vencer uma única vez,
-  // na migração, para nenhum dado recente se perder.
-  function choosePrimary(fromDB, fromLocal, dbAvailable) {
-    const rev = o => Number(o && o.meta && o.meta.revision) || 0;
-    if (!dbAvailable) return { chosen: fromLocal || null, source: fromLocal ? 'localstorage' : 'none', migrated: false };
-    if (!fromDB && !fromLocal) return { chosen: null, source: 'none', migrated: false };
-    if (!fromDB) return { chosen: fromLocal, source: 'localstorage', migrated: true };
-    if (!fromLocal) return { chosen: fromDB, source: 'indexeddb', migrated: false };
-    const localPrimary = fromLocal.meta && fromLocal.meta.storagePrimary;
-    if (localPrimary === 'localstorage' && rev(fromLocal) > rev(fromDB)) {
-      return { chosen: fromLocal, source: 'localstorage', migrated: true };
-    }
-    const dbPrimary = fromDB.meta && fromDB.meta.storagePrimary;
-    if (dbPrimary === 'indexeddb' || localPrimary === 'indexeddb') {
-      return { chosen: fromDB, source: 'indexeddb', migrated: false };
-    }
-    const legacy = chooseStored(fromDB, fromLocal);
-    return { chosen: legacy, source: legacy === fromLocal ? 'localstorage' : 'indexeddb', migrated: true };
-  }
-
   // Soma de controle estável por coleção (cyrb53 sobre JSON com chaves ordenadas).
   function stableStringify(v) {
     if (v === undefined) return undefined;
