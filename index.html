@@ -1306,6 +1306,7 @@
 
 <script src="js/core/utils.js"></script>
 <script src="js/storage/copy-choice.js"></script>
+<script src="js/storage/journal.js"></script>
 <script src="js/finance/card-dates.js"></script>
 <script src="js/finance/recurring-rules.js"></script>
 <script src="js/finance/recurring-projection.js"></script>
@@ -1497,14 +1498,13 @@
      próprias (fallback), nunca dentro do backup JSON. */
   const JOURNAL_KEY = STORAGE_KEY + '_journal';
   const SNAPSHOTS_KEY = STORAGE_KEY + '_snapshots';
-  const JOURNAL_MAX = 10;
-  const SNAPSHOTS_MAX = 7;
+  const { JOURNAL_MAX, SNAPSHOTS_MAX } = window.AureonJournal;
   let journalList = [];
   let snapshotList = [];
   let integrityReport = { ok: null, divergent: [], checkedAt: '' };
   let storageMigrated = false;
   let fallbackDivergence = null; // cópia do fallback divergente detectada na abertura
-  const cloneData = o => JSON.parse(JSON.stringify(o));
+  const cloneData = window.AureonJournal.cloneData;
 
   // Soma de controle estável por coleção (cyrb53 sobre JSON com chaves ordenadas).
   function stableStringify(v) {
@@ -1598,7 +1598,7 @@
   // ser gravado, avisa mas não trava o usuário: a confirmação já foi dada.
   async function journalBefore(label) {
     const entry = { id: uid(), at: new Date().toISOString(), label, revision: baseRevision, before: cloneData(data) };
-    journalList = [entry, ...journalList].slice(0, JOURNAL_MAX);
+    journalList = window.AureonJournal.addJournalEntry(journalList, entry);
     try { await persistJournal(); }
     catch { toast('Não foi possível gravar o diário de desfazer neste aparelho.', 'warn'); }
     renderDataTrust();
@@ -1629,10 +1629,7 @@
   }
   window.undoJournal = id => undoJournal(id, true);
 
-  function recordCount(o) {
-    return ['tx', 'goals', 'cards', 'purchases', 'recurring']
-      .reduce((a, k) => a + (o && Array.isArray(o[k]) ? o[k].length : 0), 0);
-  }
+  const recordCount = window.AureonJournal.recordCount;
   async function createSnapshot(kind) {
     if (kind === 'daily' && snapshotList.some(x => x.kind === 'daily' && x.day === today())) return null;
     const snap = {
@@ -1640,10 +1637,8 @@
       kind, day: today(), at: new Date().toISOString(), revision: baseRevision,
       data: cloneData(data)
     };
-    snapshotList = [snap, ...snapshotList.filter(x => x.id !== snap.id)]
-      .sort((a, b) => String(b.at).localeCompare(String(a.at)));
-    const pruned = snapshotList.slice(SNAPSHOTS_MAX);
-    snapshotList = snapshotList.slice(0, SNAPSHOTS_MAX);
+    const { kept, pruned } = window.AureonJournal.addSnapshot(snapshotList, snap);
+    snapshotList = kept;
     await persistSnapshots(pruned);
     renderDataTrust();
     return snap;
