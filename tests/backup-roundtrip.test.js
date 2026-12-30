@@ -22,7 +22,7 @@ function extract(startMark, endMark) {
 }
 
 const code = [
-  extract('  function validateBackup(d) {', '  /* ===== Navegação e Modais'),
+  extract('  const _backup = window.AureonBackup.create', '  /* ===== Navegação e Modais'),
   extract('  window.backup = async () => {', '  /* ===== Fase 3.2'),
   extract('  const b64 = buf =>', '  window.backupEncrypted'),
   extract("  $('restoreFile').onchange", '  const testBackupInput')
@@ -53,6 +53,7 @@ function device(initial) {
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, 'js', 'core', 'utils.js'), 'utf8'), sandbox);
   vm.runInContext('var { isValidDate, isValidMonth, centsOk } = window.AureonCoreUtils;', sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, 'js', 'storage', 'backup.js'), 'utf8'), sandbox);
   vm.runInContext(code, sandbox);
 
   return {
