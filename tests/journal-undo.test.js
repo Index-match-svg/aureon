@@ -10,7 +10,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const copyChoiceCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js'), 'utf8');
-const start = html.indexOf('  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\\n');
+const start = html.indexOf('  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\n');
 const end = html.indexOf('  // "Apagar tudo"', start);
 assert.ok(start !== -1 && end !== -1, 'trecho de armazenamento não encontrado');
 const code = html.slice(start, end);
