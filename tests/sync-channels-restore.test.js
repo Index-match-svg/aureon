@@ -31,7 +31,7 @@ const syncCode = html.slice(syncStart, syncEnd + 4);
 
 // Bloco 2: integridade, persistência, save()/load() e diário (mesmo recorte de storage-failures.test.js)
 const storageCode = sliceBetween(
-  '  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\\n',
+  '  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\n',
   '  // "Apagar tudo"',
   'armazenamento'
 );
