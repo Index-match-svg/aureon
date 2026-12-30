@@ -1305,6 +1305,7 @@
 </div>
 
 <script src="js/core/utils.js"></script>
+<script src="js/storage/copy-choice.js"></script>
 <script src="js/finance/card-dates.js"></script>
 <script src="js/finance/recurring-rules.js"></script>
 <script src="js/finance/recurring-projection.js"></script>
@@ -1482,23 +1483,7 @@
 
   const { isValidDate, isValidMonth, centsOk } = window.AureonCoreUtils;
 
-  // Escolhe a cópia mais recente. Revisão e timestamp representam recência dos
-  // dados; schema só desempata quando ambas as cópias representam a mesma revisão.
-  // Isso evita que um backup antigo com schema maior sobrescreva dados mais novos.
-  function chooseStored(fromDB, fromLocal) {
-    if (!fromDB) return fromLocal || null;
-    if (!fromLocal) return fromDB;
-    const rev = o => Number(o && o.meta && o.meta.revision) || 0;
-    if (rev(fromLocal) !== rev(fromDB)) return rev(fromLocal) > rev(fromDB) ? fromLocal : fromDB;
-    const stamp = o => (o && o.meta && o.meta.updatedAt) || '';
-    if (stamp(fromLocal) !== stamp(fromDB)) return stamp(fromLocal) > stamp(fromDB) ? fromLocal : fromDB;
-    const schema = o => Number(o && o.schema) || 0;
-    if (schema(fromLocal) !== schema(fromDB)) return schema(fromLocal) > schema(fromDB) ? fromLocal : fromDB;
-    const count = o => ['tx', 'goals', 'cards', 'purchases', 'recurring'].reduce((a, k) => a + (Array.isArray(o[k]) ? o[k].length : 0), 0);
-    if (count(fromLocal) === 0 && count(fromDB) > 0) return fromDB;
-    if (count(fromDB) === 0 && count(fromLocal) > 0) return fromLocal;
-    return count(fromLocal) > count(fromDB) ? fromLocal : fromDB;
-  }
+  const { chooseStored, choosePrimary } = window.AureonCopyChoice;
 
   /* ===== Fase 3.1: Confiança de dados =====
      A1 IndexedDB é a fonte única; localStorage é cache carimbado (cacheRevision)
