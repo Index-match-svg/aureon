@@ -10,6 +10,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const copyChoiceCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js'), 'utf8');
 
 function sliceBetween(startMarker, endMarker, label, fromIndex = 0) {
   const start = html.indexOf(startMarker, fromIndex);
@@ -30,7 +31,7 @@ const syncCode = html.slice(syncStart, syncEnd + 4);
 
 // Bloco 2: integridade, persistência, save()/load() e diário (mesmo recorte de storage-failures.test.js)
 const storageCode = sliceBetween(
-  '  // Escolhe a cópia mais recente',
+  '  /* ===== Fase 3.1: Confiança de dados =====',
   '  // "Apagar tudo"',
   'armazenamento'
 );
@@ -216,6 +217,7 @@ function tab(disk, bus, { fallback = false } = {}) {
   };
 
   vm.createContext(sandbox);
+  vm.runInContext(copyChoiceCode, sandbox);
   vm.runInContext(storageCode, sandbox);
   vm.runInContext(syncCode, sandbox);
   vm.runInContext(fileSyncCode, sandbox);
