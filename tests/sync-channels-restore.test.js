@@ -11,6 +11,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const copyChoiceCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js'), 'utf8');
+const journalCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'journal.js'), 'utf8');
 
 function sliceBetween(startMarker, endMarker, label, fromIndex = 0) {
   const start = html.indexOf(startMarker, fromIndex);
@@ -218,6 +219,7 @@ function tab(disk, bus, { fallback = false } = {}) {
 
   vm.createContext(sandbox);
   vm.runInContext(copyChoiceCode, sandbox);
+  vm.runInContext(journalCode, sandbox);
   sandbox.chooseStored = sandbox.window.AureonCopyChoice.chooseStored;
   sandbox.choosePrimary = sandbox.window.AureonCopyChoice.choosePrimary;
   vm.runInContext(storageCode, sandbox);
