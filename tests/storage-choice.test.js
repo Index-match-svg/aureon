@@ -7,17 +7,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-function extract(name) {
-  const start = html.indexOf(`  function ${name}(`);
-  const end = html.indexOf('\n  }\n', start);
-  assert.ok(start !== -1 && end !== -1, `${name} deve existir no index.html`);
-  return html.slice(start, end + 4);
-}
+const modulePath = path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js');
+const source = fs.readFileSync(modulePath, 'utf8');
 const sandbox = {};
 vm.createContext(sandbox);
-vm.runInContext(extract('chooseStored') + extract('choosePrimary'), sandbox);
-const { chooseStored, choosePrimary } = sandbox;
+vm.runInContext(source, sandbox, { filename: 'js/storage/copy-choice.js' });
+const { chooseStored, choosePrimary } = sandbox.AureonCopyChoice;
 
 const copy = ({ revision, updatedAt, storagePrimary, schema = 5, tx = 1 } = {}) => ({
   schema,
