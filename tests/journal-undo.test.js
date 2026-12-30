@@ -9,7 +9,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const start = html.indexOf('  // Escolhe a cópia mais recente');
+const copyChoiceCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js'), 'utf8');
+const start = html.indexOf('  /* ===== Fase 3.1: Confiança de dados =====');
 const end = html.indexOf('  // "Apagar tudo"', start);
 assert.ok(start !== -1 && end !== -1, 'trecho de armazenamento não encontrado');
 const code = html.slice(start, end);
@@ -146,6 +147,7 @@ function tab(disk, { fallback = false } = {}) {
   };
 
   vm.createContext(sandbox);
+  vm.runInContext(copyChoiceCode, sandbox);
   vm.runInContext(code, sandbox);
   sandbox.ensureDailySnapshot = () => {};
   sandbox.normalizeData = obj => { sandbox.data = clone(obj); };
