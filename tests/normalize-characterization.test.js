@@ -13,8 +13,9 @@ const sandbox = { window: {}, data: null, lastDropped: 0, SCHEMA: 5, uid: () => 
 vm.createContext(sandbox);
 vm.runInContext(fs.readFileSync(path.join(root, 'js/core/utils.js'), 'utf8'), sandbox);
 vm.runInContext('var { isValidDate, isValidMonth, centsOk } = window.AureonCoreUtils;', sandbox);
-vm.runInContext(extract('  function validateBackup(d) {', '  /* ===== Navegação e Modais'), sandbox);
-const { validateBackup } = sandbox;
+vm.runInContext(fs.readFileSync(path.join(root, 'js/storage/backup.js'), 'utf8'), sandbox);
+vm.runInContext(extract('  const _backup = window.AureonBackup.create', '  /* ===== Navegação e Modais'), sandbox);
+const validateBackup = vm.runInContext('validateBackup', sandbox);
 const normalizeData = d => { sandbox.normalizeData(d); return sandbox.data; };
 const base = () => ({ schema: 5, tx: [], goals: [], cards: [], purchases: [], accounts: [{ name: 'Conta corrente', opening: 0 }] });
 

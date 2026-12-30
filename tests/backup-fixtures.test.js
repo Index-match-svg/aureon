@@ -12,11 +12,6 @@ const root = path.resolve(__dirname, '..');
 const fixturePath = name => path.join(__dirname, 'fixtures', 'backups', name);
 const readFixture = name => JSON.parse(fs.readFileSync(fixturePath(name), 'utf8'));
 
-const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-const start = html.indexOf('  function validateBackup(d) {');
-const end = html.indexOf('\n\n  function normalizeData(obj) {', start);
-assert.notEqual(start, -1, 'validateBackup deve existir no index.html');
-assert.notEqual(end, -1, 'normalizeData deve seguir validateBackup no index.html');
 
 const sandbox = { window: {}, crypto: { randomUUID: () => 'fixture-test-uuid' } };
 vm.createContext(sandbox);
@@ -30,7 +25,8 @@ sandbox.SCHEMA = 5;
 sandbox.isValidDate = utils.isValidDate;
 sandbox.isValidMonth = utils.isValidMonth;
 sandbox.centsOk = utils.centsOk;
-vm.runInContext(html.slice(start, end), sandbox, { filename: 'index.html#validateBackup' });
+vm.runInContext(fs.readFileSync(path.join(root, 'js', 'storage', 'backup.js'), 'utf8'), sandbox, { filename: 'js/storage/backup.js' });
+sandbox.validateBackup = sandbox.window.AureonBackup.create({ SCHEMA: 5, uid: () => 'x', isValidDate: utils.isValidDate, isValidMonth: utils.isValidMonth, centsOk: utils.centsOk, billingMonth: d => d.slice(0,7), defaultAccounts: () => [] }).validateBackup;
 
 function validateFixture(name) {
   const envelope = readFixture(name);
