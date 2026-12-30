@@ -10,6 +10,7 @@ const vm = require('node:vm');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const copyChoiceCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'copy-choice.js'), 'utf8');
+const journalCode = fs.readFileSync(path.join(__dirname, '..', 'js', 'storage', 'journal.js'), 'utf8');
 const start = html.indexOf('  const { chooseStored, choosePrimary } = window.AureonCopyChoice;\n');
 const end = html.indexOf('  // "Apagar tudo"', start);
 assert.ok(start !== -1 && end !== -1, 'trecho de armazenamento não encontrado');
@@ -148,6 +149,7 @@ function tab(disk, { fallback = false } = {}) {
 
   vm.createContext(sandbox);
   vm.runInContext(copyChoiceCode, sandbox);
+  vm.runInContext(journalCode, sandbox);
   sandbox.chooseStored = sandbox.window.AureonCopyChoice.chooseStored;
   sandbox.choosePrimary = sandbox.window.AureonCopyChoice.choosePrimary;
   vm.runInContext(code, sandbox);
